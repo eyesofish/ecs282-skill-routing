@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "config_id": "history-generation-v1",
+  "config_id": "history-generation-v2",
   "scope": "60 test tasks from data/splits/dev_test_split.json",
   "proposal_requirements": {
     "history_types": [
@@ -29,8 +29,8 @@
       "max_attempts": 4
     },
     "prompts": {
-      "related": "prompts/history/v1/related.md",
-      "unrelated": "prompts/history/v1/unrelated.md"
+      "related": "prompts/history/v2/related.md",
+      "unrelated": "prompts/history/v2/unrelated.md"
     },
     "history_message_roles": [
       "user",

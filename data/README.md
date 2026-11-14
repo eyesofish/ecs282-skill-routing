@@ -111,7 +111,9 @@ ecs282-skill-routing/
 │   └── kaggle_history_runbook.md       # Pilot/formal GPU instructions
 ├── notebooks/
 │   └── stage2_history_generation_kaggle.ipynb # Kaggle GPU workflow
-├── prompts/history/v1/                 # Versioned Related/Unrelated prompts
+├── prompts/history/
+│   ├── v1/                             # Retired whole-JSON prompts
+│   └── v2/                             # Active four-message text prompts
 ├── requirements-kaggle.txt             # GPU environment; preserves Kaggle torch
 ├── requirements-history.txt            # Optional generation dependencies
 └── PERSON_A_PROGRESS.md                 # Checklist and implementation log
@@ -308,7 +310,7 @@ python scripts/integration/check_person_a_handoff.py
 
 This command verifies the dataset, candidate library, cases, label separation,
 the full task split, history-generation configuration, contracts, all automated
-tests, and the evaluator smoke run. The current result is 29 passing tests and
+tests, and the evaluator smoke run. The current result is 30 passing tests and
 a complete 5/5 smoke evaluation.
 
 It does not run Person B's real BM25 module or Person C's Go runner. The real

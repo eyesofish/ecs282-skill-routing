@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-import json
 import unittest
 
 from scripts.data.generate_histories import (
     GenerationError,
+    allocate_tokens,
+    clean_message_response,
     generate_one,
     materialize_cases,
-    parse_history_response,
     plan_jobs,
 )
 
@@ -56,36 +56,39 @@ class GenerateHistoriesTest(unittest.TestCase):
         self.assertEqual(unrelated.donor_task_id, "b")
         self.assertEqual(unrelated.donor_request, "donor request b")
 
-    def test_parse_accepts_fenced_json_but_rejects_bad_roles(self) -> None:
-        valid = '```json\n[{"role":"user","content":"q"},{"role":"assistant","content":"a"}]\n```'
-        self.assertEqual(len(parse_history_response(valid)), 2)
-        invalid = '[{"role":"assistant","content":"wrong"}]'
+    def test_allocates_exact_bounds_across_four_messages(self) -> None:
+        self.assertEqual(sum(allocate_tokens(475)), 475)
+        self.assertEqual(sum(allocate_tokens(525)), 525)
+        self.assertEqual(allocate_tokens(500), (100, 150, 100, 150))
+
+    def test_cleans_fences_and_role_prefix(self) -> None:
+        self.assertEqual(
+            clean_message_response("```text\nUSER: a question\n```", "user"),
+            "a question",
+        )
         with self.assertRaises(GenerationError):
-            parse_history_response(invalid)
+            clean_message_response("", "assistant")
 
     def test_generation_retries_length_and_materializes_model_safe_case(self) -> None:
         job = plan_jobs(self.base_cases, {"a": "b", "b": "a"})[0]
-        responses = iter(
-            [
-                json.dumps(
-                    [
-                        {"role": "user", "content": "too short"},
-                        {"role": "assistant", "content": "still short"},
-                    ]
-                ),
-                json.dumps(
-                    [
-                        {"role": "user", "content": " ".join(["u"] * 250)},
-                        {"role": "assistant", "content": " ".join(["a"] * 250)},
-                    ]
-                ),
-            ]
-        )
+        call_count = 0
+
+        def generate(_prompt: str, minimum: int, _maximum: int) -> str:
+            nonlocal call_count
+            call_count += 1
+            if call_count == 1:
+                return ""
+            return " ".join(["word"] * minimum)
+
         record = generate_one(
             job,
-            "{{CURRENT_REQUEST}} {{TARGET_TOKENS}}",
+            (
+                "{{CURRENT_REQUEST}} {{MESSAGE_ROLE}} {{MESSAGE_INDEX}} "
+                "{{MIN_MESSAGE_TOKENS}} {{MAX_MESSAGE_TOKENS}} "
+                "{{CONVERSATION_SO_FAR}}"
+            ),
             WhitespaceTokenizer(),
-            lambda _prompt, _limit: next(responses),
+            generate,
             tolerance=0.05,
             max_new_tokens=600,
             max_attempts=2,

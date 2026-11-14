@@ -31,11 +31,17 @@ These details were not fixed by the proposal and are therefore versioned here:
 - Generation is greedy (`do_sample=false`) with seed 282 recorded. The seed is
   retained for the complete run configuration even though greedy decoding does
   not sample.
-- Each history gets up to four attempts. Malformed JSON and histories outside
-  the target range are retried with corrective feedback.
+- Each history contains exactly four alternating messages. The accepted total
+  token range is divided across those messages with 2:3:2:3 weights. Qwen
+  generates plain message text with matching `min_new_tokens` and
+  `max_new_tokens`, avoiding fragile long-JSON generation.
+- Each history gets up to four attempts if a message is empty or the tokenizer
+  recount falls outside the accepted total range.
 - A valid nonempty history alternates user/assistant, begins with user, ends
   with assistant, and stores only `role` and `content` per message.
-- Related v1 and Unrelated v1 prompts are stored under `prompts/history/v1/`.
+- The active Related v2 and Unrelated v2 message prompts are stored under
+  `prompts/history/v2/`. The original v1 whole-history JSON prompts remain only
+  as an audit trail and must not be used for generation.
 - An Unrelated history uses another task as a donor topic and must neither
   discuss nor anticipate the target task. Donor assignment will be fixed and
   saved before the full generation run.

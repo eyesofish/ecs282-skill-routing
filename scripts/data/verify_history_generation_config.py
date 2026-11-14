@@ -15,11 +15,22 @@ from scripts.data.history_tokenization import accepted_token_range
 EXPECTED_TARGETS = [500, 2000, 4000]
 EXPECTED_CASES = 420
 REQUIRED_PROMPT_PLACEHOLDERS = {
-    "related": {"{{CURRENT_REQUEST}}", "{{TARGET_TOKENS}}"},
+    "related": {
+        "{{CURRENT_REQUEST}}",
+        "{{CONVERSATION_SO_FAR}}",
+        "{{MESSAGE_INDEX}}",
+        "{{MESSAGE_ROLE}}",
+        "{{MIN_MESSAGE_TOKENS}}",
+        "{{MAX_MESSAGE_TOKENS}}",
+    },
     "unrelated": {
         "{{DONOR_REQUEST}}",
         "{{CURRENT_REQUEST}}",
-        "{{TARGET_TOKENS}}",
+        "{{CONVERSATION_SO_FAR}}",
+        "{{MESSAGE_INDEX}}",
+        "{{MESSAGE_ROLE}}",
+        "{{MIN_MESSAGE_TOKENS}}",
+        "{{MAX_MESSAGE_TOKENS}}",
     },
 }
 
@@ -34,6 +45,8 @@ def verify_config(config: dict, repository_root: Path) -> list[tuple[int, int]]:
     decisions = config.get("implementation_decisions")
     if not isinstance(proposal, dict) or not isinstance(decisions, dict):
         raise ConfigError("missing proposal_requirements or implementation_decisions")
+    if config.get("config_id") != "history-generation-v2":
+        raise ConfigError("active config_id must be history-generation-v2")
     if proposal.get("history_types") != ["related", "unrelated"]:
         raise ConfigError("history types must be related and unrelated")
     if proposal.get("target_lengths_tokens") != EXPECTED_TARGETS:
@@ -62,9 +75,9 @@ def verify_config(config: dict, repository_root: Path) -> list[tuple[int, int]]:
         raise ConfigError("history generation seed must be 282")
     generation = decisions.get("generation")
     if not isinstance(generation, dict) or generation.get("do_sample") is not False:
-        raise ConfigError("v1 generation must use deterministic greedy decoding")
+        raise ConfigError("v2 generation must use deterministic greedy decoding")
     if generation.get("max_attempts") != 4:
-        raise ConfigError("v1 generation must allow four attempts per history")
+        raise ConfigError("v2 generation must allow four attempts per history")
 
     prompts = decisions.get("prompts")
     if not isinstance(prompts, dict):

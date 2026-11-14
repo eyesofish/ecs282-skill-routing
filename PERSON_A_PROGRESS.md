@@ -311,6 +311,7 @@ above are implementation details that still require confirmation.
 | 2026-11-13 | Implemented resume-safe Qwen history generation | Six conditions per task, four-attempt validation, append-only checkpoints, separate model-safe cases/metadata, and strict final verifier covered by tests |
 | 2026-11-13 | Added Kaggle GPU Notebook and runbook | Dev-only pilot, disabled-by-default formal test run, strict tokenizer recount, output packaging, and cross-session checkpoint instructions documented |
 | 2026-11-14 | Added per-batch formal verification | Every 20-task Kaggle batch must pass a 140-case tokenizer/leakage check before checkpoint handoff |
+| 2026-11-14 | Replaced fragile whole-history JSON generation after dev pilot failure | Prompt v2 generates four plain-text messages with per-message min/max token bounds; v1 retained only for audit |
 
 ## Update Rules
 

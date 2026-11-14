@@ -23,6 +23,8 @@ from scripts.data.history_tokenization import (
 
 HISTORY_TYPES = ("related", "unrelated")
 TARGET_LENGTHS = (500, 2000, 4000)
+MESSAGE_ROLES = ("user", "assistant", "user", "assistant")
+MESSAGE_WEIGHTS = (2, 3, 2, 3)
 
 
 class GenerationError(RuntimeError):
@@ -141,9 +143,40 @@ def plan_jobs(
     return jobs
 
 
-def render_prompt(template: str, job: HistoryJob, requested_tokens: int) -> str:
+def allocate_tokens(total: int) -> tuple[int, int, int, int]:
+    """Allocate an exact token total across four messages with 2:3:2:3 weights."""
+    if total < len(MESSAGE_ROLES):
+        raise GenerationError("message token budget is too small")
+    weight_total = sum(MESSAGE_WEIGHTS)
+    allocations = [total * weight // weight_total for weight in MESSAGE_WEIGHTS]
+    for index in range(total - sum(allocations)):
+        allocations[-1 - (index % len(allocations))] += 1
+    return tuple(allocations)  # type: ignore[return-value]
+
+
+def conversation_so_far(history: list[dict[str, str]]) -> str:
+    if not history:
+        return "(none; this is the first message)"
+    return "\n\n".join(
+        f"{message['role'].upper()}:\n{message['content']}" for message in history
+    )
+
+
+def render_message_prompt(
+    template: str,
+    job: HistoryJob,
+    role: str,
+    message_index: int,
+    minimum_tokens: int,
+    maximum_tokens: int,
+    history: list[dict[str, str]],
+) -> str:
     prompt = template.replace("{{CURRENT_REQUEST}}", job.current_request)
-    prompt = prompt.replace("{{TARGET_TOKENS}}", str(requested_tokens))
+    prompt = prompt.replace("{{MESSAGE_ROLE}}", role)
+    prompt = prompt.replace("{{MESSAGE_INDEX}}", str(message_index))
+    prompt = prompt.replace("{{MIN_MESSAGE_TOKENS}}", str(minimum_tokens))
+    prompt = prompt.replace("{{MAX_MESSAGE_TOKENS}}", str(maximum_tokens))
+    prompt = prompt.replace("{{CONVERSATION_SO_FAR}}", conversation_so_far(history))
     if job.history_type == "unrelated":
         if job.donor_request is None:
             raise GenerationError(f"missing donor request for {job.case_id}")
@@ -153,8 +186,8 @@ def render_prompt(template: str, job: HistoryJob, requested_tokens: int) -> str:
     return prompt
 
 
-def parse_history_response(text: str) -> list[dict[str, str]]:
-    """Extract and validate a JSON history array from model output."""
+def clean_message_response(text: str, role: str) -> str:
+    """Normalize one plain-text model message without parsing structured output."""
     stripped = text.strip()
     if stripped.startswith("```"):
         lines = stripped.splitlines()
@@ -163,57 +196,51 @@ def parse_history_response(text: str) -> list[dict[str, str]]:
         if lines and lines[-1].strip() == "```":
             lines = lines[:-1]
         stripped = "\n".join(lines).strip()
-    start = stripped.find("[")
-    end = stripped.rfind("]")
-    if start < 0 or end < start:
-        raise GenerationError("model output does not contain a JSON array")
-    try:
-        value = json.loads(stripped[start : end + 1])
-    except json.JSONDecodeError as error:
-        raise GenerationError(f"model output is not valid JSON: {error}") from error
-    try:
-        return validate_history_structure(value)
-    except HistoryValidationError as error:
-        raise GenerationError(str(error)) from error
-
-
-def corrective_suffix(
-    attempt: int, actual_tokens: int | None, lower: int, upper: int, error: str | None
-) -> str:
-    if error is not None:
-        problem = f"The previous output was invalid: {error}"
-    else:
-        problem = (
-            f"The previous history contained {actual_tokens} content tokens, outside "
-            f"the required inclusive range {lower}-{upper}."
-        )
-    return (
-        f"\n\nCorrection for attempt {attempt}: {problem} Regenerate the entire "
-        "history from scratch. Follow the required JSON-only format exactly."
-    )
+    lowered = stripped.lower()
+    for prefix in (f"{role}:", f"{role} message:"):
+        if lowered.startswith(prefix):
+            stripped = stripped[len(prefix) :].lstrip()
+            break
+    if not stripped:
+        raise GenerationError("model returned an empty message")
+    return stripped
 
 
 def generate_one(
     job: HistoryJob,
     template: str,
     tokenizer: object,
-    generate_text: Callable[[str, int], str],
+    generate_text: Callable[[str, int, int], str],
     *,
     tolerance: float,
     max_new_tokens: int,
     max_attempts: int,
 ) -> dict:
-    """Generate one job, retrying malformed or out-of-range responses."""
+    """Generate four plain-text messages within the accepted token range."""
     lower, upper = accepted_token_range(job.target_tokens, tolerance)
-    requested_tokens = job.target_tokens
+    minimums = allocate_tokens(lower)
+    maximums = allocate_tokens(upper)
+    if max(maximums) > max_new_tokens:
+        raise GenerationError("per-message token budget exceeds max_new_tokens")
     errors: list[str] = []
     for attempt in range(1, max_attempts + 1):
-        prompt = render_prompt(template, job, requested_tokens)
-        if errors:
-            prompt += corrective_suffix(attempt, None, lower, upper, errors[-1])
+        history: list[dict[str, str]] = []
         try:
-            response = generate_text(prompt, max_new_tokens)
-            history = parse_history_response(response)
+            for index, role in enumerate(MESSAGE_ROLES):
+                prompt = render_message_prompt(
+                    template,
+                    job,
+                    role,
+                    index + 1,
+                    minimums[index],
+                    maximums[index],
+                    history,
+                )
+                response = generate_text(prompt, minimums[index], maximums[index])
+                history.append(
+                    {"role": role, "content": clean_message_response(response, role)}
+                )
+            validate_history_structure(history)
             actual = count_history_tokens(history, tokenizer)
         except (GenerationError, HistoryValidationError, ValueError) as error:
             errors.append(str(error))
@@ -232,14 +259,10 @@ def generate_one(
                 "attempt_count": attempt,
                 "status": "success",
                 "history": history,
+                "message_min_tokens": list(minimums),
+                "message_max_tokens": list(maximums),
             }
         errors.append(f"actual token count {actual} is outside {lower}-{upper}")
-        if actual > 0:
-            adjustment = min(2.0, max(0.5, job.target_tokens / actual))
-            requested_tokens = max(
-                64,
-                min(max_new_tokens - 256, round(requested_tokens * adjustment)),
-            )
     return {
         "schema_version": "1.0",
         "case_id": job.case_id,
@@ -327,12 +350,18 @@ class QwenBackend:
         self.model = AutoModelForCausalLM.from_pretrained(
             model_id,
             revision=revision,
-            torch_dtype=dtype,
+            dtype=dtype,
             device_map="auto",
         )
+        self.model.generation_config.do_sample = False
+        self.model.generation_config.temperature = None
+        self.model.generation_config.top_p = None
+        self.model.generation_config.top_k = None
         self.model.eval()
 
-    def generate(self, prompt: str, max_new_tokens: int) -> str:
+    def generate(
+        self, prompt: str, min_new_tokens: int, max_new_tokens: int
+    ) -> str:
         messages = [{"role": "user", "content": prompt}]
         inputs = self.tokenizer.apply_chat_template(
             messages,
@@ -344,6 +373,7 @@ class QwenBackend:
         with self.torch.inference_mode():
             output = self.model.generate(
                 **inputs,
+                min_new_tokens=min_new_tokens,
                 max_new_tokens=max_new_tokens,
                 do_sample=False,
                 use_cache=True,
@@ -474,7 +504,7 @@ def main() -> int:
                     "model_revision": decisions["model_revision"],
                     "tokenizer_id": decisions["tokenizer_id"],
                     "tokenizer_revision": decisions["tokenizer_revision"],
-                    "prompt_version": "history-v1",
+                    "prompt_version": "history-v2",
                     "seed": decisions["seed"],
                 }
             )
