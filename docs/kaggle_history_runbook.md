@@ -59,6 +59,10 @@ batches succeed, set `FINALIZE_FORMAL = True`. Finalization does not load Qwen;
 it combines the checkpoint into the complete artifacts and runs strict
 verification.
 
+Each 20-task batch is also verified immediately and must report 20 tasks, 140
+cases, 120 generated histories, tokenizer recount enabled, and zero leakage
+flags before its checkpoint is carried into the next session.
+
 The formal run uses all 60 test tasks and produces:
 
 ```text
