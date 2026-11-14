@@ -18,6 +18,7 @@ from scripts.data.history_tokenization import (
     HistoryValidationError,
     accepted_token_range,
     count_history_tokens,
+    find_history_leakage,
     validate_history_structure,
 )
 
@@ -242,6 +243,11 @@ def generate_one(
                     {"role": role, "content": clean_message_response(response, role)}
                 )
             validate_history_structure(history)
+            leakage_flags = find_history_leakage(history, job.current_request)
+            if leakage_flags:
+                raise GenerationError(
+                    "possible leakage: " + ", ".join(leakage_flags)
+                )
             actual = count_history_tokens(history, tokenizer)
         except (GenerationError, HistoryValidationError, ValueError) as error:
             errors.append(str(error))
@@ -298,6 +304,17 @@ def latest_checkpoint_records(path: Path) -> dict[str, dict]:
             raise GenerationError("checkpoint record is missing case_id")
         latest[case_id] = record
     return latest
+
+
+def checkpoint_success_is_safe(record: dict, job: HistoryJob) -> bool:
+    """Return whether a saved success still passes current content safeguards."""
+    if record.get("status") != "success":
+        return False
+    try:
+        history = validate_history_structure(record.get("history"))
+    except HistoryValidationError:
+        return False
+    return not find_history_leakage(history, job.current_request)
 
 
 def materialize_cases(
@@ -471,7 +488,7 @@ def main() -> int:
             failures = [
                 job.case_id
                 for job in jobs
-                if latest.get(job.case_id, {}).get("status") != "success"
+                if not checkpoint_success_is_safe(latest.get(job.case_id, {}), job)
             ]
             if failures:
                 raise GenerationError(
@@ -497,10 +514,14 @@ def main() -> int:
         max_attempts = args.max_attempts or decisions["generation"]["max_attempts"]
         for index, job in enumerate(jobs, start=1):
             existing = latest.get(job.case_id)
-            if existing and (
-                existing.get("status") == "success" or not args.retry_errors
-            ):
+            if existing and checkpoint_success_is_safe(existing, job):
                 print(f"[{index}/{len(jobs)}] skip {job.case_id}: {existing['status']}")
+                continue
+            if existing and not args.retry_errors:
+                print(
+                    f"[{index}/{len(jobs)}] skip {job.case_id}: "
+                    "checkpoint needs --retry-errors"
+                )
                 continue
             print(f"[{index}/{len(jobs)}] generate {job.case_id}", flush=True)
             backend.reset_peak_memory()
@@ -532,7 +553,11 @@ def main() -> int:
             latest[job.case_id] = record
             print(f"  status={record['status']} attempts={record['attempt_count']}")
 
-        failures = [job.case_id for job in jobs if latest.get(job.case_id, {}).get("status") != "success"]
+        failures = [
+            job.case_id
+            for job in jobs
+            if not checkpoint_success_is_safe(latest.get(job.case_id, {}), job)
+        ]
         if failures:
             print(f"error: {len(failures)} histories are not successful", file=sys.stderr)
             print("rerun with --retry-errors after reviewing the checkpoint", file=sys.stderr)

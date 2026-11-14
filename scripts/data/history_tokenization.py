@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import sys
 from pathlib import Path
 from typing import Protocol
@@ -19,6 +20,13 @@ class Tokenizer(Protocol):
 
 class HistoryValidationError(ValueError):
     """Raised when a history does not match the canonical message structure."""
+
+
+LEAKAGE_PATTERNS = (
+    re.compile(r"\bground[ -]?truth\b", re.IGNORECASE),
+    re.compile(r"\bskill[ _-]?id\b", re.IGNORECASE),
+    re.compile(r"\bgt/[a-z0-9_-]+\b", re.IGNORECASE),
+)
 
 
 def accepted_token_range(target_tokens: int, tolerance_fraction: float) -> tuple[int, int]:
@@ -65,6 +73,19 @@ def count_history_tokens(history: object, tokenizer: Tokenizer) -> int:
         len(tokenizer.encode(message["content"], add_special_tokens=False))
         for message in messages
     )
+
+
+def find_history_leakage(history: object, current_request: str) -> list[str]:
+    """Return deterministic flags for answer-management text in a history."""
+    messages = validate_history_structure(history)
+    joined = "\n".join(message["content"] for message in messages)
+    flags: list[str] = []
+    if current_request.strip() in joined:
+        flags.append("verbatim-current-request")
+    flags.extend(
+        pattern.pattern for pattern in LEAKAGE_PATTERNS if pattern.search(joined)
+    )
+    return flags
 
 
 def load_transformers_tokenizer(model_id: str, revision: str) -> Tokenizer:

@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -14,15 +13,9 @@ from scripts.data.generate_histories import read_json, read_jsonl
 from scripts.data.history_tokenization import (
     accepted_token_range,
     count_history_tokens,
+    find_history_leakage,
     load_transformers_tokenizer,
     validate_history_structure,
-)
-
-
-LEAKAGE_PATTERNS = (
-    re.compile(r"\bground[ -]?truth\b", re.IGNORECASE),
-    re.compile(r"\bskill[ _-]?id\b", re.IGNORECASE),
-    re.compile(r"\bgt/[a-z0-9_-]+\b", re.IGNORECASE),
 )
 
 
@@ -78,12 +71,10 @@ def validate_histories(
             continue
         validate_history_structure(history)
         generated_by_id[case_id] = case
-        joined = "\n".join(message["content"] for message in history)
-        if case["current_request"].strip() in joined:
-            leakage_flags.append(f"verbatim-current-request:{case_id}")
-        for pattern in LEAKAGE_PATTERNS:
-            if pattern.search(joined):
-                leakage_flags.append(f"{pattern.pattern}:{case_id}")
+        leakage_flags.extend(
+            f"{flag}:{case_id}"
+            for flag in find_history_leakage(history, case["current_request"])
+        )
 
     if len(cases) != expected_total:
         raise ValueError(f"found {len(cases)} cases; expected {expected_total}")

@@ -7,9 +7,11 @@ use the artifacts, and what each command produces.
 **Working branch:** `sijia/dataset`
 
 **Current milestone:** Person A Stage 1 Steps 1-8 and Stage 2 Step 10 are complete;
-real BM25 integration is waiting for Persons B and C. Stage 2 history-generation
-code, base artifacts, validation, and Kaggle Notebook are ready; the dev GPU
-pilot and formal 360-history run have not yet been executed.
+real BM25 integration is waiting for Persons B and C. The first two-task Stage 2
+GPU pilot generated all 12 histories, and its strict verifier exposed one
+answer-management phrase. Generation now rejects and retries the same leakage
+rules before checkpoint acceptance; the corrected pilot and formal 360-history
+run remain to be executed.
 
 **Pinned dataset:** `pipizhao/SkillRouter-Eval-Core` at
 `20a03920e7f08d76b67af367350d25ef4468198e`

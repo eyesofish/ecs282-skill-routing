@@ -5,7 +5,7 @@
 **Working branch:** `sijia/dataset`
 
 **Last updated:** 2026-11-14
-**Overall status:** Stage 1 A-side complete; Step 9 awaits B/C; Stage 2 Step 10 complete; Step 11 code ready, awaiting Kaggle pilot/formal generation
+**Overall status:** Stage 1 A-side complete; Step 9 awaits B/C; Stage 2 Step 10 complete; two-task GPU pilot generated and one leakage retry fix awaits rerun
 
 This document tracks Person A's implementation for the ECS 282 Skill Routing
 project. Update the checkboxes and implementation log whenever work is completed
@@ -47,7 +47,7 @@ Person A does not own:
 | Evaluator | Complete | Four metrics, strict completeness checks, and smoke run |
 | Team integration | Blocked | Person A boundary passes; awaiting B's BM25 and C's runner |
 | Full task split | Complete | Deterministic 15 dev / 60 test with zero overlap |
-| History generation | In progress | Base data, generator, validator, and Kaggle Notebook ready; GPU outputs not generated |
+| History generation | In progress | First 12-history GPU pilot generated; strict validation found one forbidden phrase, and automatic generation-time rejection now awaits Kaggle rerun |
 | Final analysis | Not started | Begins after all experiment runs finish |
 
 ## Stage 1: Minimal End-to-End Integration
@@ -313,6 +313,7 @@ above are implementation details that still require confirmation.
 | 2026-11-14 | Added per-batch formal verification | Every 20-task Kaggle batch must pass a 140-case tokenizer/leakage check before checkpoint handoff |
 | 2026-11-14 | Replaced fragile whole-history JSON generation after dev pilot failure | Prompt v2 generates four plain-text messages with per-message min/max token bounds; v1 retained only for audit |
 | 2026-11-14 | Aligned the GPU pilot with the proposal | Related prompt tightened to the same underlying task; per-history latency/GPU memory telemetry added for the required 30-request dev pilot |
+| 2026-11-14 | Moved leakage rejection into the generation retry loop after the first successful-length pilot exposed one forbidden `skill ID` phrase | All 32 local tests pass; corrected GPU pilot pending |
 
 ## Update Rules
 

@@ -7,6 +7,7 @@ import unittest
 from scripts.data.generate_histories import (
     GenerationError,
     allocate_tokens,
+    checkpoint_success_is_safe,
     clean_message_response,
     generate_one,
     materialize_cases,
@@ -101,6 +102,49 @@ class GenerateHistoriesTest(unittest.TestCase):
         self.assertEqual(len(cases), 2)
         self.assertNotIn("target_tokens", cases[1])
         self.assertNotIn("history", metadata[0])
+
+    def test_generation_retries_history_with_leakage_phrase(self) -> None:
+        job = plan_jobs(self.base_cases, {"a": "b", "b": "a"})[0]
+        call_count = 0
+
+        def generate(_prompt: str, minimum: int, _maximum: int) -> str:
+            nonlocal call_count
+            call_count += 1
+            words = ["word"] * minimum
+            if call_count == 1:
+                words[:2] = ["skill", "ID"]
+            return " ".join(words)
+
+        record = generate_one(
+            job,
+            (
+                "{{CURRENT_REQUEST}} {{MESSAGE_ROLE}} {{MESSAGE_INDEX}} "
+                "{{MIN_MESSAGE_TOKENS}} {{MAX_MESSAGE_TOKENS}} "
+                "{{CONVERSATION_SO_FAR}}"
+            ),
+            WhitespaceTokenizer(),
+            generate,
+            tolerance=0.05,
+            max_new_tokens=600,
+            max_attempts=2,
+        )
+        self.assertEqual(record["status"], "success")
+        self.assertEqual(record["attempt_count"], 2)
+        joined = " ".join(message["content"] for message in record["history"])
+        self.assertNotIn("skill ID", joined)
+
+    def test_saved_success_with_leakage_is_not_safe_to_resume(self) -> None:
+        job = plan_jobs(self.base_cases, {"a": "b", "b": "a"})[0]
+        record = {
+            "status": "success",
+            "history": [
+                {"role": "user", "content": "show the skill ID"},
+                {"role": "assistant", "content": "I should not do that"},
+            ],
+        }
+        self.assertFalse(checkpoint_success_is_safe(record, job))
+        record["history"][0]["content"] = "safe question"
+        self.assertTrue(checkpoint_success_is_safe(record, job))
 
 
 if __name__ == "__main__":
