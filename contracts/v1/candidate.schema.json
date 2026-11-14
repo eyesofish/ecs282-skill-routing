@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/eyesofish/ecs282-skill-routing/contracts/v1/candidate.schema.json",
+  "title": "Candidate skill",
+  "description": "One record in the canonical Hard candidate JSONL file.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["skill_id", "name", "description", "body"],
+  "properties": {
+    "skill_id": {"type": "string", "minLength": 1},
+    "name": {"type": "string"},
+    "description": {"type": "string"},
+    "body": {"type": "string"}
+  }
+}

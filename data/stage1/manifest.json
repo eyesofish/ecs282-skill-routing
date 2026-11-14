@@ -1,0 +1,65 @@
+{
+  "schema_version": "1.0",
+  "artifact": "stage1-dev-cases-and-gold",
+  "dataset": {
+    "repo_id": "pipizhao/SkillRouter-Eval-Core",
+    "revision": "20a03920e7f08d76b67af367350d25ef4468198e",
+    "source_url": "https://huggingface.co/datasets/pipizhao/SkillRouter-Eval-Core/tree/20a03920e7f08d76b67af367350d25ef4468198e"
+  },
+  "contracts": {
+    "cases": "contracts/v1/case.schema.json",
+    "gold": "contracts/v1/gold-label.schema.json"
+  },
+  "selection": "data/config/stage1_dev_selection.json",
+  "case_count": 5,
+  "gold_count": 5,
+  "selected_tasks": [
+    {
+      "task_id": "3d-scan-calc",
+      "task_type": "clean",
+      "core_gt_count": 1,
+      "source_relevance_count": 3,
+      "graded_relevance_count": 1
+    },
+    {
+      "task_id": "citation-check",
+      "task_type": "clean",
+      "core_gt_count": 1,
+      "source_relevance_count": 2,
+      "graded_relevance_count": 1
+    },
+    {
+      "task_id": "crystallographic-wyckoff-position-analysis",
+      "task_type": "clean",
+      "core_gt_count": 2,
+      "source_relevance_count": 6,
+      "graded_relevance_count": 2
+    },
+    {
+      "task_id": "adaptive-cruise-control",
+      "task_type": "clean",
+      "core_gt_count": 5,
+      "source_relevance_count": 14,
+      "graded_relevance_count": 5
+    },
+    {
+      "task_id": "earthquake-phase-association",
+      "task_type": "mixed",
+      "core_gt_count": 4,
+      "source_relevance_count": 13,
+      "graded_relevance_count": 5
+    }
+  ],
+  "outputs": {
+    "cases": {
+      "path": "data/stage1/dev_cases.jsonl",
+      "bytes": 8347,
+      "sha256": "fa08826709f3cf62a35dc356d8e29664f1f97a81ee4f9d770ab84f9873cf8ce5"
+    },
+    "gold": {
+      "path": "data/stage1/dev_gold.jsonl",
+      "bytes": 1051,
+      "sha256": "4447e52af8cf68b7c81a1ec6ec3424ca2b47e1e15b5ff21bc8f89e78a42bd013"
+    }
+  }
+}

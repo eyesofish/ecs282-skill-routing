@@ -1,0 +1,5 @@
+{"schema_version":"1.0","task_id":"3d-scan-calc","core_gt_ids":["gt/mesh-analysis"],"relevance":{"gt/mesh-analysis":3}}
+{"schema_version":"1.0","task_id":"citation-check","core_gt_ids":["gt/citation-management"],"relevance":{"gt/citation-management":3}}
+{"schema_version":"1.0","task_id":"crystallographic-wyckoff-position-analysis","core_gt_ids":["gt/pymatgen","gt/sympy"],"relevance":{"gt/pymatgen":3,"gt/sympy":3}}
+{"schema_version":"1.0","task_id":"adaptive-cruise-control","core_gt_ids":["gt/csv-processing","gt/pid-controller","gt/simulation-metrics","gt/vehicle-dynamics","gt/yaml-config"],"relevance":{"gt/csv-processing":3,"gt/pid-controller":3,"gt/simulation-metrics":3,"gt/vehicle-dynamics":3,"gt/yaml-config":3}}
+{"schema_version":"1.0","task_id":"earthquake-phase-association","core_gt_ids":["gt/gamma-phase-associator","gt/obspy-data-api","gt/seisbench-model-api","gt/seismic-picker-selection"],"relevance":{"gt/gamma-phase-associator":3,"gt/licenses":3,"gt/obspy-data-api":3,"gt/seisbench-model-api":3,"gt/seismic-picker-selection":3}}

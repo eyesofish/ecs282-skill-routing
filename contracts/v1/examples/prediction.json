@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "run_id": "stage1-smoke-bm25",
+  "case_id": "3d-scan-calc__no-history__v1",
+  "strategy": "query_only",
+  "method": "bm25",
+  "status": "success",
+  "ranked_skill_ids": [
+    "gt/mesh-analysis",
+    "design/openscad-library-check"
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/eyesofish/ecs282-skill-routing/contracts/v1/prediction.schema.json",
+  "title": "Retrieval prediction",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "run_id",
+    "case_id",
+    "strategy",
+    "method",
+    "status",
+    "ranked_skill_ids"
+  ],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "run_id": {"type": "string", "minLength": 1},
+    "case_id": {"type": "string", "minLength": 1},
+    "strategy": {"enum": ["query_only", "fixed_window", "query_rewriting"]},
+    "method": {"enum": ["bm25", "e5", "rrf"]},
+    "status": {"enum": ["success", "error"]},
+    "ranked_skill_ids": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1}
+    },
+    "error": {"type": "string"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"status": {"const": "success"}}},
+      "then": {"properties": {"ranked_skill_ids": {"minItems": 1}}}
+    },
+    {
+      "if": {"properties": {"status": {"const": "error"}}},
+      "then": {
+        "required": ["error"],
+        "properties": {
+          "ranked_skill_ids": {"maxItems": 0},
+          "error": {"minLength": 1}
+        }
+      }
+    }
+  ]
+}
