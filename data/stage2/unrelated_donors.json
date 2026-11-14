@@ -1,0 +1,307 @@
+{
+  "schema_version": "1.0",
+  "method": "minimum lexical Jaccard; SHA-256 seeded tie-break",
+  "seed": 282,
+  "pairs": [
+    {
+      "target_task_id": "azure-bgp-oscillation-route-leak",
+      "donor_task_id": "syzkaller-ppdev-syzlang",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "civ6-adjacency-optimizer",
+      "donor_task_id": "glm-lake-mendota",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "dapt-intrusion-detection",
+      "donor_task_id": "energy-ac-optimal-power-flow",
+      "lexical_jaccard": 0.00416667
+    },
+    {
+      "target_task_id": "data-to-d3",
+      "donor_task_id": "xlsx-recover-data",
+      "lexical_jaccard": 0.00704225
+    },
+    {
+      "target_task_id": "dialogue-parser",
+      "donor_task_id": "xlsx-recover-data",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "dynamic-object-aware-egomotion",
+      "donor_task_id": "python-scala-translation",
+      "lexical_jaccard": 0.01273885
+    },
+    {
+      "target_task_id": "earthquake-plate-calculation",
+      "donor_task_id": "organize-messy-files",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "econ-detrending-correlation",
+      "donor_task_id": "find-topk-similiar-chemicals",
+      "lexical_jaccard": 0.00581395
+    },
+    {
+      "target_task_id": "energy-ac-optimal-power-flow",
+      "donor_task_id": "fix-build-agentops",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "energy-market-pricing",
+      "donor_task_id": "pg-essay-to-audiobook",
+      "lexical_jaccard": 0.00598802
+    },
+    {
+      "target_task_id": "enterprise-information-search",
+      "donor_task_id": "r2r-mpc-control",
+      "lexical_jaccard": 0.0125
+    },
+    {
+      "target_task_id": "find-topk-similiar-chemicals",
+      "donor_task_id": "xlsx-recover-data",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "fix-build-agentops",
+      "donor_task_id": "energy-ac-optimal-power-flow",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "fix-build-google-auto",
+      "donor_task_id": "energy-ac-optimal-power-flow",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "fix-druid-loophole-cve",
+      "donor_task_id": "xlsx-recover-data",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "fix-erlang-ssh-cve",
+      "donor_task_id": "seismic-phase-picking",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "flink-query",
+      "donor_task_id": "xlsx-recover-data",
+      "lexical_jaccard": 0.00704225
+    },
+    {
+      "target_task_id": "flood-risk-analysis",
+      "donor_task_id": "lean4-proof",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "gh-repo-analytics",
+      "donor_task_id": "xlsx-recover-data",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "glm-lake-mendota",
+      "donor_task_id": "pedestrian-traffic-counting",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "gravitational-wave-detection",
+      "donor_task_id": "fix-druid-loophole-cve",
+      "lexical_jaccard": 0.00598802
+    },
+    {
+      "target_task_id": "grid-dispatch-operator",
+      "donor_task_id": "fix-erlang-ssh-cve",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "hvac-control",
+      "donor_task_id": "xlsx-recover-data",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "invoice-fraud-detection",
+      "donor_task_id": "syzkaller-ppdev-syzlang",
+      "lexical_jaccard": 0.00689655
+    },
+    {
+      "target_task_id": "jpg-ocr-stat",
+      "donor_task_id": "glm-lake-mendota",
+      "lexical_jaccard": 0.01058201
+    },
+    {
+      "target_task_id": "lab-unit-harmonization",
+      "donor_task_id": "energy-ac-optimal-power-flow",
+      "lexical_jaccard": 0.00985222
+    },
+    {
+      "target_task_id": "lake-warming-attribution",
+      "donor_task_id": "energy-ac-optimal-power-flow",
+      "lexical_jaccard": 0.00746269
+    },
+    {
+      "target_task_id": "latex-formula-extraction",
+      "donor_task_id": "glm-lake-mendota",
+      "lexical_jaccard": 0.01388889
+    },
+    {
+      "target_task_id": "lean4-proof",
+      "donor_task_id": "pg-essay-to-audiobook",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "manufacturing-codebook-normalization",
+      "donor_task_id": "threejs-to-obj",
+      "lexical_jaccard": 0.00680272
+    },
+    {
+      "target_task_id": "manufacturing-equipment-maintenance",
+      "donor_task_id": "pg-essay-to-audiobook",
+      "lexical_jaccard": 0.00515464
+    },
+    {
+      "target_task_id": "mario-coin-counting",
+      "donor_task_id": "fix-erlang-ssh-cve",
+      "lexical_jaccard": 0.00657895
+    },
+    {
+      "target_task_id": "mars-clouds-clustering",
+      "donor_task_id": "lean4-proof",
+      "lexical_jaccard": 0.00552486
+    },
+    {
+      "target_task_id": "mhc-layer-impl",
+      "donor_task_id": "organize-messy-files",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "multilingual-video-dubbing",
+      "donor_task_id": "xlsx-recover-data",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "organize-messy-files",
+      "donor_task_id": "mhc-layer-impl",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "parallel-tfidf-search",
+      "donor_task_id": "xlsx-recover-data",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "pddl-tpp-planning",
+      "donor_task_id": "gh-repo-analytics",
+      "lexical_jaccard": 0.00671141
+    },
+    {
+      "target_task_id": "pedestrian-traffic-counting",
+      "donor_task_id": "glm-lake-mendota",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "pg-essay-to-audiobook",
+      "donor_task_id": "civ6-adjacency-optimizer",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "powerlifting-coef-calc",
+      "donor_task_id": "multilingual-video-dubbing",
+      "lexical_jaccard": 0.01360544
+    },
+    {
+      "target_task_id": "python-scala-translation",
+      "donor_task_id": "earthquake-plate-calculation",
+      "lexical_jaccard": 0.0078125
+    },
+    {
+      "target_task_id": "quantum-numerical-simulation",
+      "donor_task_id": "gh-repo-analytics",
+      "lexical_jaccard": 0.00625
+    },
+    {
+      "target_task_id": "r2r-mpc-control",
+      "donor_task_id": "pg-essay-to-audiobook",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "sec-financial-report",
+      "donor_task_id": "fix-erlang-ssh-cve",
+      "lexical_jaccard": 0.01290323
+    },
+    {
+      "target_task_id": "seismic-phase-picking",
+      "donor_task_id": "fix-erlang-ssh-cve",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "setup-fuzzing-py",
+      "donor_task_id": "energy-ac-optimal-power-flow",
+      "lexical_jaccard": 0.00699301
+    },
+    {
+      "target_task_id": "simpo-code-reproduction",
+      "donor_task_id": "gh-repo-analytics",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "software-dependency-audit",
+      "donor_task_id": "syzkaller-ppdev-syzlang",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "speaker-diarization-subtitles",
+      "donor_task_id": "xlsx-recover-data",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "suricata-custom-exfil",
+      "donor_task_id": "r2r-mpc-control",
+      "lexical_jaccard": 0.00617284
+    },
+    {
+      "target_task_id": "syzkaller-ppdev-syzlang",
+      "donor_task_id": "azure-bgp-oscillation-route-leak",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "taxonomy-tree-merge",
+      "donor_task_id": "xlsx-recover-data",
+      "lexical_jaccard": 0.01398601
+    },
+    {
+      "target_task_id": "threejs-structure-parser",
+      "donor_task_id": "syzkaller-ppdev-syzlang",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "threejs-to-obj",
+      "donor_task_id": "organize-messy-files",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "video-filler-word-remover",
+      "donor_task_id": "lean4-proof",
+      "lexical_jaccard": 0.00961538
+    },
+    {
+      "target_task_id": "video-silence-remover",
+      "donor_task_id": "glm-lake-mendota",
+      "lexical_jaccard": 0.00729927
+    },
+    {
+      "target_task_id": "video-tutorial-indexer",
+      "donor_task_id": "simpo-code-reproduction",
+      "lexical_jaccard": 0.01197605
+    },
+    {
+      "target_task_id": "virtualhome-agent-planning",
+      "donor_task_id": "gh-repo-analytics",
+      "lexical_jaccard": 0.00609756
+    },
+    {
+      "target_task_id": "xlsx-recover-data",
+      "donor_task_id": "gh-repo-analytics",
+      "lexical_jaccard": 0.0
+    }
+  ]
+}

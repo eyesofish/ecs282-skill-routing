@@ -6,8 +6,10 @@ use the artifacts, and what each command produces.
 
 **Working branch:** `sijia/dataset`
 
-**Current milestone:** Person A Stage 1 Steps 1-8 complete; real BM25 integration
-is waiting for Persons B and C.
+**Current milestone:** Person A Stage 1 Steps 1-8 and Stage 2 Step 10 are complete;
+real BM25 integration is waiting for Persons B and C. Stage 2 history-generation
+code, base artifacts, validation, and Kaggle Notebook are ready; the dev GPU
+pilot and formal 360-history run have not yet been executed.
 
 **Pinned dataset:** `pipizhao/SkillRouter-Eval-Core` at
 `20a03920e7f08d76b67af367350d25ef4468198e`
@@ -53,7 +55,9 @@ ecs282-skill-routing/
 │   └── examples/                     # One valid example per schema
 ├── data/
 │   ├── config/
-│   │   └── stage1_dev_selection.json # Fixed five-task Stage 1 selection
+│   │   ├── stage1_dev_selection.json # Fixed five-task Stage 1 selection
+│   │   ├── dev_test_split_policy.json # Seed and stratification targets
+│   │   └── history_generation_v1.json # Fixed model/token/length decisions
 │   ├── manifests/
 │   │   └── eval_core_hard.json       # Revision, counts, sizes, hashes
 │   ├── raw/eval_core/                # Downloaded source data; Git-ignored
@@ -62,6 +66,16 @@ ecs282-skill-routing/
 │   │   └── hard/*.jsonl.gz           # Ten Hard candidate shards
 │   ├── processed/
 │   │   └── candidates.jsonl          # 79,141 canonical candidates; ignored
+│   ├── splits/
+│   │   └── dev_test_split.json       # Fixed 15-dev/60-test task IDs
+│   ├── stage2/
+│   │   ├── dev_no_history_cases.jsonl # 15 dev pilot inputs
+│   │   ├── dev_gold.jsonl             # Separate dev gold labels
+│   │   ├── dev_unrelated_donors.json  # Fixed dev donor pairing
+│   │   ├── test_no_history_cases.jsonl # 60 formal base inputs
+│   │   ├── test_gold.jsonl            # Separate formal gold labels
+│   │   ├── unrelated_donors.json      # Fixed test donor pairing
+│   │   └── work/                       # Checkpoints; ignored
 │   └── stage1/
 │       ├── dev_cases.jsonl            # Five answer-free no-history cases
 │       ├── dev_gold.jsonl             # Five separate gold records
@@ -75,7 +89,15 @@ ecs282-skill-routing/
 │   │   ├── prepare_eval_core.py        # Download + build candidate library
 │   │   ├── verify_candidate_library.py # Full candidate/source verification
 │   │   ├── create_stage1_cases.py      # Generate cases + separate gold
-│   │   └── verify_stage1_cases.py      # Verify leakage/fidelity/IDs
+│   │   ├── verify_stage1_cases.py      # Verify leakage/fidelity/IDs
+│   │   ├── create_dev_test_split.py    # Fixed 15/60 task-level split
+│   │   ├── verify_dev_test_split.py    # Split coverage and balance checks
+│   │   ├── create_stage2_base.py       # Base cases/gold/donor mapping
+│   │   ├── generate_histories.py       # Qwen batch + checkpoint/resume
+│   │   ├── history_tokenization.py     # Qwen history length/shape check
+│   │   ├── verify_history_generation_config.py # No-model config check
+│   │   ├── verify_stage2_base.py       # Verify dev/test base artifacts
+│   │   └── verify_stage2_histories.py  # Strict generated-history check
 │   └── integration/
 │       └── check_person_a_handoff.py   # Run every available A-side check
 ├── src/evaluation/
@@ -84,7 +106,14 @@ ecs282-skill-routing/
 ├── tests/                              # Contracts, generation, metrics, errors
 ├── docs/
 │   ├── stage1_handoff.md               # Detailed A/B/C handoff procedure
-│   └── evaluation.md                   # Metric and failure-policy details
+│   ├── evaluation.md                   # Metric and failure-policy details
+│   ├── history_generation.md           # Requirements vs A's design choices
+│   └── kaggle_history_runbook.md       # Pilot/formal GPU instructions
+├── notebooks/
+│   └── stage2_history_generation_kaggle.ipynb # Kaggle GPU workflow
+├── prompts/history/v1/                 # Versioned Related/Unrelated prompts
+├── requirements-kaggle.txt             # GPU environment; preserves Kaggle torch
+├── requirements-history.txt            # Optional generation dependencies
 └── PERSON_A_PROGRESS.md                 # Checklist and implementation log
 ```
 
@@ -278,8 +307,9 @@ python scripts/integration/check_person_a_handoff.py
 ```
 
 This command verifies the dataset, candidate library, cases, label separation,
-contracts, all automated tests, and the evaluator smoke run. The current result
-is 16 passing tests and a complete 5/5 smoke evaluation.
+the full task split, history-generation configuration, contracts, all automated
+tests, and the evaluator smoke run. The current result is 29 passing tests and
+a complete 5/5 smoke evaluation.
 
 It does not run Person B's real BM25 module or Person C's Go runner. The real
 team integration is complete only after C supplies actual BM25 predictions and
@@ -292,15 +322,73 @@ the evaluator accepts all five cases.
 | `data/processed/candidates.jsonl` | B | 79,141 searchable skills |
 | `data/stage1/dev_cases.jsonl` | C | Five answer-free Query Only requests |
 | `data/stage1/dev_gold.jsonl` | A only | Core IDs and Hard-pool graded relevance |
+| `data/splits/dev_test_split.json` | Team | Fixed 15-dev/60-test task assignment |
+| `data/stage2/dev_no_history_cases.jsonl` | A | 15 safe pilot inputs |
+| `data/stage2/test_no_history_cases.jsonl` | A/C | 60 formal No History cases |
+| `data/stage2/test_gold.jsonl` | A only | Separate gold for 60 test tasks |
+| `data/stage2/unrelated_donors.json` | A | Fixed unrelated-topic pairing |
 | C's prediction JSONL | A | Ordered retrieval results or explicit errors |
 | Evaluation report JSON | Team | Validation counts and four retrieval metrics |
+
+## History Generation Design
+
+The proposal fixes Related/Unrelated histories at 500, 2,000, and 4,000 tokens.
+It does not fix the history tokenizer or acceptable length tolerance. Person A's
+versioned implementation uses the pinned Qwen2.5-3B-Instruct tokenizer and a
+plus-or-minus 5% acceptance range. Only message `content` is counted; roles,
+JSON formatting, and `current_request` are excluded.
+
+Install the optional model dependencies only on a history-generation machine:
+
+```powershell
+python -m pip install -r requirements-history.txt
+```
+
+Validate one JSON history array after installation:
+
+```powershell
+python scripts/data/history_tokenization.py path/to/history.json --target 500
+```
+
+See `docs/history_generation.md` for the exact model revision, accepted ranges,
+prompt paths, reproducibility rules, and the distinction from B's separate
+256-token E5 retrieval limit.
+
+The tracked Stage 2 base artifacts can be rebuilt and checked locally:
+
+```powershell
+python -m scripts.data.create_stage2_base
+python -m scripts.data.create_stage2_base `
+  --split-name dev `
+  --cases data/stage2/dev_no_history_cases.jsonl `
+  --gold data/stage2/dev_gold.jsonl `
+  --donors data/stage2/dev_unrelated_donors.json `
+  --manifest data/stage2/dev_base_manifest.json
+python -m scripts.data.verify_stage2_base
+```
+
+Check the two-task dev pilot plan without loading a model:
+
+```powershell
+python -m scripts.data.generate_histories `
+  --base-cases data/stage2/dev_no_history_cases.jsonl `
+  --donors data/stage2/dev_unrelated_donors.json `
+  --task-limit 2 `
+  --dry-run
+```
+
+Actual generation uses
+`notebooks/stage2_history_generation_kaggle.ipynb`. Follow
+`docs/kaggle_history_runbook.md`; do not tune prompts on test histories. The
+formal workflow uses three 20-task batches (offsets 0, 20, and 40), followed by
+model-free finalization into the 420-case artifact.
 
 ## Work Not Yet Included
 
 - Real BM25 + Go runner integration.
-- Final approximately 15-dev/60-test split.
-- 420 main history conditions.
-- Related and Unrelated history generation at 500/2,000/4,000 tokens.
+- Kaggle dev pilot acceptance.
+- The formal 420-case file, including 360 generated histories.
+- Manual semantic quality review of the generated histories.
 - Twenty history-dependent diagnostic requests.
 - E5/RRF results, Qwen rewriting results, and final analysis.
 

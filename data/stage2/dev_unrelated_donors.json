@@ -1,0 +1,82 @@
+{
+  "schema_version": "1.0",
+  "method": "minimum lexical Jaccard; SHA-256 seeded tie-break",
+  "seed": 282,
+  "pairs": [
+    {
+      "target_task_id": "3d-scan-calc",
+      "donor_task_id": "adaptive-cruise-control",
+      "lexical_jaccard": 0.01648352
+    },
+    {
+      "target_task_id": "adaptive-cruise-control",
+      "donor_task_id": "fix-visual-stability",
+      "lexical_jaccard": 0.01176471
+    },
+    {
+      "target_task_id": "citation-check",
+      "donor_task_id": "fix-visual-stability",
+      "lexical_jaccard": 0.01149425
+    },
+    {
+      "target_task_id": "crystallographic-wyckoff-position-analysis",
+      "donor_task_id": "react-performance-debugging",
+      "lexical_jaccard": 0.01360544
+    },
+    {
+      "target_task_id": "earthquake-phase-association",
+      "donor_task_id": "fix-visual-stability",
+      "lexical_jaccard": 0.01388889
+    },
+    {
+      "target_task_id": "exoplanet-detection-period",
+      "donor_task_id": "paper-anonymizer",
+      "lexical_jaccard": 0.00990099
+    },
+    {
+      "target_task_id": "fix-visual-stability",
+      "donor_task_id": "jax-computing-basics",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "jax-computing-basics",
+      "donor_task_id": "fix-visual-stability",
+      "lexical_jaccard": 0.0
+    },
+    {
+      "target_task_id": "manufacturing-fjsp-optimization",
+      "donor_task_id": "react-performance-debugging",
+      "lexical_jaccard": 0.0212766
+    },
+    {
+      "target_task_id": "paper-anonymizer",
+      "donor_task_id": "exoplanet-detection-period",
+      "lexical_jaccard": 0.00990099
+    },
+    {
+      "target_task_id": "react-performance-debugging",
+      "donor_task_id": "crystallographic-wyckoff-position-analysis",
+      "lexical_jaccard": 0.01360544
+    },
+    {
+      "target_task_id": "scheduling-email-assistant",
+      "donor_task_id": "fix-visual-stability",
+      "lexical_jaccard": 0.01801802
+    },
+    {
+      "target_task_id": "spring-boot-jakarta-migration",
+      "donor_task_id": "exoplanet-detection-period",
+      "lexical_jaccard": 0.015625
+    },
+    {
+      "target_task_id": "travel-planning",
+      "donor_task_id": "react-performance-debugging",
+      "lexical_jaccard": 0.01621622
+    },
+    {
+      "target_task_id": "trend-anomaly-causal-inference",
+      "donor_task_id": "jax-computing-basics",
+      "lexical_jaccard": 0.01694915
+    }
+  ]
+}

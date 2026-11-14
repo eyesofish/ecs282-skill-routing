@@ -3,6 +3,7 @@
 /data/processed/*.jsonl
 /data/processed/*.tmp
 /data/stage1/reports/
+/data/stage2/work/
 
 # Python caches and test artifacts.
 __pycache__/

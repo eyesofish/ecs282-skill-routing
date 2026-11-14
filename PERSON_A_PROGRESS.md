@@ -4,8 +4,8 @@
 
 **Working branch:** `sijia/dataset`
 
-**Last updated:** 2026-11-13
-**Overall status:** Person A Steps 1-8 locally complete; Step 9 awaits B/C modules
+**Last updated:** 2026-11-14
+**Overall status:** Stage 1 A-side complete; Step 9 awaits B/C; Stage 2 Step 10 complete; Step 11 code ready, awaiting Kaggle pilot/formal generation
 
 This document tracks Person A's implementation for the ECS 282 Skill Routing
 project. Update the checkboxes and implementation log whenever work is completed
@@ -46,8 +46,8 @@ Person A does not own:
 | Gold labels | Complete | Five Hard-pool-filtered records stored separately |
 | Evaluator | Complete | Four metrics, strict completeness checks, and smoke run |
 | Team integration | Blocked | Person A boundary passes; awaiting B's BM25 and C's runner |
-| Full task split | Not started | Approximately 15 dev and 60 test tasks |
-| History generation | Not started | Begins after the minimal pipeline works |
+| Full task split | Complete | Deterministic 15 dev / 60 test with zero overlap |
+| History generation | In progress | Base data, generator, validator, and Kaggle Notebook ready; GPU outputs not generated |
 | Final analysis | Not started | Begins after all experiment runs finish |
 
 ## Stage 1: Minimal End-to-End Integration
@@ -198,12 +198,12 @@ correct skill is not required to rank first during this connectivity test.
 
 ### 10. Create the Full Development/Test Split
 
-- [ ] Create a deterministic split of approximately 15 dev and 60 test tasks.
-- [ ] Keep the Stage 1 sample tasks in the development split.
-- [ ] Keep every variant of one `task_id` in the same split.
-- [ ] Preserve a reasonable single-/multi-relevant task balance.
-- [ ] Save the random seed and explicit task ID lists.
-- [ ] Validate that the two splits do not overlap.
+- [x] Create a deterministic split of 15 dev and 60 test tasks.
+- [x] Keep the Stage 1 sample tasks in the development split.
+- [x] Require every future variant of one `task_id` to inherit the same split.
+- [x] Preserve single/multi and clean/mixed task balance.
+- [x] Save seed 282, the policy, and explicit task ID lists.
+- [x] Validate that the two splits do not overlap and cover all 75 scored tasks.
 
 Expected output:
 
@@ -213,13 +213,13 @@ split_manifest.json
 
 ### 11. Implement Fixed History Generation
 
-- [ ] Select and record the history-generation model.
-- [ ] Create versioned prompts for Related and Unrelated history.
-- [ ] Implement deterministic/batch generation with recorded parameters.
+- [x] Select and record the history-generation model.
+- [x] Create versioned prompts for Related and Unrelated history.
+- [x] Implement deterministic/batch generation with recorded parameters.
 - [ ] Generate target lengths of 500, 2,000, and 4,000 tokens.
 - [ ] Save generated histories as fixed artifacts for repeated experiments.
-- [ ] Record target length, actual length, model, prompt version, and seed.
-- [ ] Do not regenerate histories during each experiment run.
+- [x] Implement separate metadata recording for target/actual length, model, prompt, and seed.
+- [x] Enforce generate-once/checkpoint/reuse behavior in the batch workflow.
 
 For the 60 main test tasks, generate seven conditions per task:
 
@@ -270,10 +270,10 @@ Total: 60 x 7 = 420 main cases
 
 ## Open Decisions
 
-- [!] Exact SkillRouter Eval Core dataset revision/commit.
-- [!] Tokenizer used to measure 500/2,000/4,000-token histories.
-- [!] Allowed history-length tolerance.
-- [!] History-generation model and compute/service availability.
+- [x] Exact SkillRouter Eval Core revision pinned to `20a03920e7f08d76b67af367350d25ef4468198e`.
+- [x] History lengths use the pinned Qwen2.5-3B-Instruct tokenizer.
+- [x] History length tolerance is plus or minus 5% using message content only.
+- [~] Qwen2.5-3B-Instruct generation design is fixed; the current local environment still needs model dependencies/compute for the formal run.
 - [!] Complete condition matrix for the 20 history-dependent requests.
 - [!] Final policy for failed or missing predictions.
 - [!] Storage/distribution policy for large raw and processed artifacts.
@@ -305,6 +305,11 @@ above are implementation details that still require confirmation.
 | 2026-11-13 | Prepared Step 9 local boundary | Real integration blocked pending B's BM25 and C's runner |
 | 2026-11-13 | Expanded `data/README.md` into the Person A source-of-truth handoff README | Structure, ownership, usage, outputs, limitations, and pre-push checklist documented |
 | 2026-11-13 | Completed pre-commit project audit and cleanup | Removed unused import, streamed evaluator candidate IDs, made manifests deterministic, normalized text files to LF, and removed disposable caches/reports |
+| 2026-11-13 | Started Stage 2 and fixed the full task-level split | 15 dev / 60 test; zero overlap; five Stage 1 tasks retained in dev; balanced strata verified |
+| 2026-11-13 | Fixed Stage 2 history-generation design and versioned prompts | Pinned Qwen model/tokenizer revision, +/-5% ranges, greedy settings, seed 282, Related/Unrelated prompt v1, token-policy tests, and no-model configuration verifier added |
+| 2026-11-13 | Created Stage 2 base artifacts | 15 dev and 60 test No History cases, separate gold records, and deterministic least-overlap donor mappings verified against the fixed split and source requests |
+| 2026-11-13 | Implemented resume-safe Qwen history generation | Six conditions per task, four-attempt validation, append-only checkpoints, separate model-safe cases/metadata, and strict final verifier covered by tests |
+| 2026-11-13 | Added Kaggle GPU Notebook and runbook | Dev-only pilot, disabled-by-default formal test run, strict tokenizer recount, output packaging, and cross-session checkpoint instructions documented |
 
 ## Update Rules
 

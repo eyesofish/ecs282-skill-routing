@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "seed": 282,
+  "dev_size": 15,
+  "test_size": 60,
+  "scored_task_rule": "task_type != generic_only and core_gt_ids is nonempty",
+  "mandatory_dev_selection": "data/config/stage1_dev_selection.json",
+  "stratum_targets": {
+    "clean_single": 3,
+    "clean_multi": 9,
+    "mixed_single": 2,
+    "mixed_multi": 1
+  },
+  "notes": [
+    "Targets preserve rounded single/multi and clean/mixed benchmark margins.",
+    "Within each stratum, non-mandatory tasks are ordered by SHA-256(seed:task_id).",
+    "All future variants of a task inherit the task-level split."
+  ]
+}

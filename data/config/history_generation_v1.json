@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0",
+  "config_id": "history-generation-v1",
+  "scope": "60 test tasks from data/splits/dev_test_split.json",
+  "proposal_requirements": {
+    "history_types": [
+      "related",
+      "unrelated"
+    ],
+    "target_lengths_tokens": [
+      500,
+      2000,
+      4000
+    ],
+    "include_no_history": true,
+    "expected_cases": 420
+  },
+  "implementation_decisions": {
+    "model_id": "Qwen/Qwen2.5-3B-Instruct",
+    "model_revision": "aa8e72537993ba99e69dfaafa59ed015b17504d1",
+    "tokenizer_id": "Qwen/Qwen2.5-3B-Instruct",
+    "tokenizer_revision": "aa8e72537993ba99e69dfaafa59ed015b17504d1",
+    "token_count_rule": "Sum encode(content, add_special_tokens=false) over history messages only; exclude roles, JSON syntax, separators, and current_request.",
+    "length_tolerance_fraction": 0.05,
+    "seed": 282,
+    "generation": {
+      "do_sample": false,
+      "max_new_tokens": 6144,
+      "max_attempts": 4
+    },
+    "prompts": {
+      "related": "prompts/history/v1/related.md",
+      "unrelated": "prompts/history/v1/unrelated.md"
+    },
+    "history_message_roles": [
+      "user",
+      "assistant"
+    ],
+    "reuse_policy": "Generate once, validate, save, and reuse the same fixed histories for every retrieval strategy and method."
+  }
+}
