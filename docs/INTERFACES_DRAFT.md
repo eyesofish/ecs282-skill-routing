@@ -38,6 +38,8 @@ B 负责将候选记录转换为索引文本。name/description/body 的组合�
 
 ## 3. A → C：cases.jsonl
 
+机器可读的单案例合同见 [case.schema.json](../contracts/case.schema.json)。这是 C 在 plan 阶段补充的共享草案，供 A/C 对照；它不要求 A 更换语言。Schema 之外还需检查重复 JSON 键、全空白文本、重复案例编号、跨 dev/test 及文件大小。当前 C 的 Go 实现尚未按新合同更新。
+
 一行代表一个原始任务在一个历史条件下的输入。下面当前请求是中文缩写演示；正式英文样例应保留完整原文。
 
 ```json
