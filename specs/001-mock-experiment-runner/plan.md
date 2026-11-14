@@ -4,7 +4,7 @@
 **功能目录**：`001-mock-experiment-runner`
 **日期**：2026-11-14
 **依据**：[spec.md](spec.md)
-**状态**：本轮设计完成，尚未修改实现或执行本轮 TDD。
+**状态**：本轮设计与 tasks 已整理，尚未修改实现或执行本轮 TDD。
 
 ## Summary
 
@@ -77,17 +77,21 @@ contracts/
   embed.go                         # 计划新增：将合同嵌入 Go 二进制
 cmd/runner/
   main.go, main_test.go             # 保留 CLI；适配输入与摘要发布
+  output.go, output_test.go         # 计划新增：文件助手与可控故障验证
 internal/runner/
   runner.go, runner_test.go         # 保留编排与结果规则
   cases.go, cases_test.go           # 计划新增：输入层及往返测试
   mock.go                          # 保留固定演示检索
+  testdata/                        # 计划新增：完整合法的扩展字段测试样例
 specs/001-mock-experiment-runner/
-  spec.md, plan.md, research.md
+  spec.md, plan.md, research.md, tasks.md
   data-model.md, quickstart.md
   contracts/cli.md, contracts/cases.md
 ```
 
 输入相关类型和逻辑可以从 runner.go 移到 cases.go；这是同一 package 内的整理，不创建服务或额外业务层。Schema 是单一源文件，文档只链接它，不再保存一份运行时副本。
+
+文件助手可从 main.go 抽到 output.go，以包内最小函数注入点控制创建、写入、关闭和发布失败；CLI 测试可替换检索入口以计数。先确认行为不变，再为新规则写失败测试。不引入通用文件系统框架。
 
 ## 测试安排：从验收例子推导
 
@@ -114,7 +118,7 @@ specs/001-mock-experiment-runner/
 - DisallowUnknownFields 仍拒绝普通扩展，Case/Message 尚不保存原始数据。
 - 答案字段目前依赖“全部未知字段拒绝”，需要由共享 Schema 单独表达。
 - 依赖、Schema 嵌入、精确字段投影及重复对象键检查尚未落实。
-- 旧 tasks.md 和 validation.md 是 2026-11-13 的本地实现历史，不是本次任务完成证据。下一步用 speckit-tasks 重新安排新改动；本轮不重建任务清单。
+- [tasks.md](tasks.md) 已按本次设计重建，所有项尚未执行。2026-11-13 的 validation.md 继续保留；新执行结果另写 validation-current.md，不把旧验证当作本次完成证据。
 
 ## Constitution Check
 
