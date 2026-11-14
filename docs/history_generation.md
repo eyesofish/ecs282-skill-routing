@@ -60,6 +60,7 @@ Every generated case will record or be traceable to:
 - prompt version, generation settings, and seed;
 - donor task for Unrelated history;
 - generation status and validation status.
+- per-history generation time and peak allocated GPU memory by device.
 
 The generator will not run during retrieval experiments. Once accepted, the
 same fixed JSONL artifacts are used by Query Only, Fixed Window, and Query

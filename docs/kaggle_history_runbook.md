@@ -44,6 +44,12 @@ coherent.
 If the prompt needs revision, revise and re-run only on dev. Do not tune the
 prompt after viewing test histories.
 
+After the two-task functional smoke test passes, expand the same dev pilot to
+five tasks (`--task-limit 5`). This produces the proposal's 30 generated-history
+requests (plus five No History controls). The checkpoint metadata records
+per-history generation seconds and peak allocated GPU bytes; summarize these
+before starting held-out test generation.
+
 ## Phase 2: Formal Test Generation
 
 Only after the pilot is accepted, run three formal batches. Set:

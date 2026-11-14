@@ -1,8 +1,8 @@
 # Related History Message Prompt v2
 
 Create one plain-text message in a synthetic conversation that occurred before
-the current request. The conversation must remain in the same broad domain as
-the current request without copying it.
+the current request. The conversation must discuss the same underlying task and
+goal as the current request without copying the final request.
 
 Current request (context only; do not repeat it verbatim):
 
@@ -26,9 +26,9 @@ Requirements:
 - Continue coherently from the conversation so far.
 - A user message should raise realistic questions, constraints, observations,
   or follow-up concerns. An assistant message should respond constructively.
-- Discuss motivation, terminology, constraints, planning, or hypothetical
-  approaches, but do not claim that files were read, code ran, or results were
-  observed.
+- Discuss the same task's motivation, terminology, constraints, planning, or
+  hypothetical approaches, but do not claim that files were read, code ran, or
+  results were observed.
 - Do not mention benchmarks, routing, retrieval, ground truth, labels, skill
   IDs, skill names, or which tool should be selected.
 - Do not reproduce the supplied current request.

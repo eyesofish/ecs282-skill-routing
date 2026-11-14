@@ -383,7 +383,9 @@ Actual generation uses
 `notebooks/stage2_history_generation_kaggle.ipynb`. Follow
 `docs/kaggle_history_runbook.md`; do not tune prompts on test histories. The
 formal workflow uses three 20-task batches (offsets 0, 20, and 40), followed by
-model-free finalization into the 420-case artifact.
+model-free finalization into the 420-case artifact. Before that formal run, the
+two-task functional smoke test expands to the proposal's five-task/30-history
+dev pilot; metadata records per-history latency and peak GPU allocation.
 
 ## Work Not Yet Included
 

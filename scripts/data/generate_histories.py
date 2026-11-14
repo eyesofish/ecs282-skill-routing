@@ -8,6 +8,7 @@ import json
 import os
 import random
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -359,6 +360,19 @@ class QwenBackend:
         self.model.generation_config.top_k = None
         self.model.eval()
 
+    def reset_peak_memory(self) -> None:
+        if self.torch.cuda.is_available():
+            for device_index in range(self.torch.cuda.device_count()):
+                self.torch.cuda.reset_peak_memory_stats(device_index)
+
+    def peak_memory_bytes(self) -> list[int]:
+        if not self.torch.cuda.is_available():
+            return []
+        return [
+            self.torch.cuda.max_memory_allocated(device_index)
+            for device_index in range(self.torch.cuda.device_count())
+        ]
+
     def generate(
         self, prompt: str, min_new_tokens: int, max_new_tokens: int
     ) -> str:
@@ -489,6 +503,8 @@ def main() -> int:
                 print(f"[{index}/{len(jobs)}] skip {job.case_id}: {existing['status']}")
                 continue
             print(f"[{index}/{len(jobs)}] generate {job.case_id}", flush=True)
+            backend.reset_peak_memory()
+            started = time.perf_counter()
             record = generate_one(
                 job,
                 templates[job.history_type],
@@ -498,6 +514,7 @@ def main() -> int:
                 max_new_tokens=decisions["generation"]["max_new_tokens"],
                 max_attempts=max_attempts,
             )
+            peak_memory = backend.peak_memory_bytes()
             record.update(
                 {
                     "model_id": decisions["model_id"],
@@ -506,6 +523,9 @@ def main() -> int:
                     "tokenizer_revision": decisions["tokenizer_revision"],
                     "prompt_version": "history-v2",
                     "seed": decisions["seed"],
+                    "generation_seconds": round(time.perf_counter() - started, 6),
+                    "peak_gpu_memory_bytes_by_device": peak_memory,
+                    "peak_gpu_memory_total_bytes": sum(peak_memory),
                 }
             )
             append_checkpoint(args.checkpoint, record)
