@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ecs282.invalid/contracts/case-v1.schema.json",
+  "title": "ECS 282 development case v1 (draft)",
+  "description": "One case. Extra fields are allowed and must be preserved by the reader. The loader additionally checks duplicate JSON keys, Unicode-only whitespace, record/file size and cross-case constraints.",
+  "type": "object",
+  "required": ["case_id", "task_id", "split", "condition_id", "current_request", "history"],
+  "properties": {
+    "case_id": { "type": "string", "minLength": 1 },
+    "task_id": { "type": "string", "minLength": 1 },
+    "split": { "type": "string", "enum": ["dev", "test"] },
+    "condition_id": { "type": "string", "minLength": 1 },
+    "current_request": { "type": "string", "minLength": 1 },
+    "history": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/message" }
+    }
+  },
+  "additionalProperties": true,
+  "allOf": [{ "$ref": "#/$defs/noAnswerFields" }],
+  "$defs": {
+    "message": {
+      "type": "object",
+      "required": ["role", "content"],
+      "properties": {
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": true
+    },
+    "noAnswerFields": {
+      "description": "Check reserved answer-key names throughout the JSON tree. Names are case-sensitive; string values are not scanned.",
+      "propertyNames": {
+        "not": {
+          "enum": ["skill_names", "gt_skill_ids", "core_gt_ids", "relevance", "answer"]
+        }
+      },
+      "additionalProperties": { "$ref": "#/$defs/noAnswerFields" },
+      "items": { "$ref": "#/$defs/noAnswerFields" }
+    }
+  }
+}

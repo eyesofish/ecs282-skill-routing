@@ -1,0 +1,13 @@
+/runs/
+/bin/
+/data/
+*.exe
+*.test
+*.out
+.env
+.env.*
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

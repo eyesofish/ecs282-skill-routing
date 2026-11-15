@@ -1,50 +1,45 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+# ECS 282 Skill Routing Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. 各自负责自己的模块
+A（Fan-1988）负责数据、历史生成（含模型调用和脚本）与评估；
+B（serena-0）负责检索；C（eyesofish）负责输入策略、查询改写与实验运行器。
+C 负责 Go/Python 适配。共享接口有变化，必须说明变化并请使用方反馈。
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+### II. 输入和答案分开
+检索与改写只能读取允许的输入文本，不能读取正确 skill 名称、标签或答案。
+数据版本必须可追溯；同一原始任务的历史变体不能跨 dev/test 集合。
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+### III. 模拟结果必须可辨认
+模拟检索必须显式选择，输出必须逐条标注 simulated=true 和 method=mock。
+模拟结果只验证程序连接，不计算或声称真实检索指标。
+真实模块不能在失败时悄悄回退到模拟实现。
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### IV. 核心流程先测试
+确定性的输入校验、流程编排和结果关联必须先写失败测试，再实现和重构。
+CLI 与文件交接需要端到端检查；模型质量另用固定开发集评估。
+外部模型与 GPU 不是第一版模拟运行器的测试依赖。
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### V. 结果必须能追溯
+必须保留案例 ID、运行 ID、策略、方法、数据来源与运行配置。
+失败不能静默消失；重复案例和错误输入必须明确报错。
+既有输入和结果文件不能被无提示覆盖。
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+## Development Scope
+当前只开发 C 的本地 Query Only 模拟运行器。
+不生成历史、不实现 B 的检索算法、不重写 A 的评分器。
+A/B 交付前，用独立的模拟实现开发，保留替换入口。
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
-
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
-
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+## Development Workflow
+功能按照 specify、clarify、plan、tasks、implement 顺序记录。
+任务清单必须能对应到代码和验证命令。小型文档与环境维护无需制造虚假任务。
+共享 main 经 PR 合并；C 的实现位于 feature/query-rewriting，设计文档可以通过独立文档 PR 同步讨论。
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
+本文件是 C 开发使用的工作草案，不声称 A/B 已批准。
+三人共同维护项目规则与跨模块接口。
+团队约定以明确确认过的内容为准。变更需说明原因和受影响模块。
+版本使用语义化版本：修正文案用 patch、新增规则用 minor、不兼容变更用 major。
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
-
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 0.1.0 | **Ratified**: 待团队确认 | **Last Amended**: 2026-11-14
