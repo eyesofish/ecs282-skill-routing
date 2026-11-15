@@ -18,12 +18,12 @@
 
 | 项目 | 本轮选择 |
 | --- | --- |
-| Language/Version | Go 1.22 兼容目标；本机已安装 Go 1.27.4 |
+| Language/Version | Go 1.22 兼容目标；本地 Go 1.27.4，CI 已验证 Go 1.22.12 / 1.27.4 |
 | Primary Dependencies | 标准库；jsonschema/v6 v6.0.3 已固定到 go.mod/go.sum |
 | Storage | UTF-8 JSONL 案例/预测、JSON 运行摘要；无数据库 |
 | Schema | Draft 2020-12，单一源文件为根目录 contracts/case.schema.json |
 | Testing | Go testing；输入单测、编排单测、CLI 文件验收；Schema 合同检查 |
-| Target Platform | 首先 Windows amd64；使用平台无关路径处理 |
+| Target Platform | Windows amd64；CI 也已通过 Linux amd64，使用平台无关路径处理 |
 | Project Type | 命令行程序；同步、顺序处理 |
 | Performance Goals | 处理三条开发样例；没有预设吞吐量或延迟指标，不以校验性能为本轮优化目标 |
 | Constraints | 输入最多 32 MiB、单行最多 1 MiB；演示运行离线，无模型/GPU/密钥依赖 |

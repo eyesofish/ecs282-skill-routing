@@ -61,7 +61,7 @@ $speckit-specify
 
 在仓库根目录运行 `go mod download`，再执行 `go test ./...`、`go vet ./...`。
 Schema 校验使用 go.mod 固定的 jsonschema/v6；第一次准备依赖需要网络，准备后 mock 不访问外部服务。
-实际验收环境是 Windows amd64 / Go 1.27.4；Go 1.22 是兼容目标，本轮未单独测试该版本。
+本地验收环境是 Windows amd64 / Go 1.27.4；GitHub Actions 也已通过 Linux amd64 / Go 1.22.12 和 Windows amd64 / Go 1.27.4。配置和运行记录见 [CI 说明](../.github/README.md)。
 
 编译命令为 `go build -o bin/runner.exe ./cmd/runner`；在 PowerShell 中用 `./bin/runner.exe` 运行。
 精确退出码看 `$LASTEXITCODE`：成功 0、处理完但有错误 1、输入/文件/取消失败 1、参数错误 2。

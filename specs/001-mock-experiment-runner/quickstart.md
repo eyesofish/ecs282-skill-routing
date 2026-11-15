@@ -7,7 +7,7 @@
 ## 1. 准备
 
 在 VS Code 打开 ecs282-skill-routing 仓库根目录。准备 Go 1.22 或更新版本；
-本轮实际测试版本为 Windows amd64 / Go 1.27.4，未单独验证 Go 1.22。
+本地测试版本为 Windows amd64 / Go 1.27.4；[CI](../../.github/README.md) 已在 Linux amd64 / Go 1.22.12 和 Windows amd64 / Go 1.27.4 实跑通过。
 Schema 库版本已固定在 go.mod/go.sum。
 
 ```powershell
@@ -102,4 +102,4 @@ go test ./cmd/runner -run '^TestOutput' -count=1 -v
 
 已经完成下载和编译后，直接运行 exe 即可，不需要 Go 工具链或模型账户在运行时参与。
 程序内嵌 Schema，不读取远程 Schema。验收曾在仓库外目录、GOPROXY/GOSUMDB 关闭、HTTP(S) 代理不可达且未传模型密钥的子进程里运行成功。
-这不是操作系统级断网测试；完整联网隔离、Linux/macOS 和实际 Ctrl+C 信号未作人工验收，context 取消已由自动测试覆盖。
+这不是操作系统级断网测试；完整联网隔离、macOS 和实际 Ctrl+C 信号未作人工验收，context 取消已由自动测试覆盖。Linux 和 Windows 的自动验收已在 GitHub Actions 通过。

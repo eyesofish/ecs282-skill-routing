@@ -3,6 +3,8 @@
 对应 Spec Kit 的 T014 验收任务。配置文件是 [go-ci.yml](workflows/go-ci.yml)。
 配置随 [C 实现 PR #4](https://github.com/eyesofish/ecs282-skill-routing/pull/4) 交付，依赖同一 PR 中的 Go 实现、go.mod/go.sum、Schema、测试及 examples。
 
+[首次 GitHub Actions 实跑](https://github.com/eyesofish/ecs282-skill-routing/actions/runs/43659867461)已通过：Linux amd64 / Go 1.22.12、Windows amd64 / Go 1.27.4。对应提交 78ad8af；后续提交以 PR Checks 为准。
+
 ## 什么时候运行
 
 - 向 main 提交 PR，或给该 PR 推送新提交。

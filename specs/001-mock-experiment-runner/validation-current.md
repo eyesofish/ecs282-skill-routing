@@ -230,3 +230,15 @@ A 的当前案例可读，但预测格式与 C mock 不同，详见 [交接差�
 用户已确认本地检查与 CI 配置语法检查通过。本次将 `.github/workflows/go-ci.yml`、`.github/scripts/smoke-runner.ps1` 和说明一并补入实现 PR #4；未修改业务实现或共享接口。
 矩阵为 Ubuntu + Go 1.22.x、Windows + Go stable，执行格式、依赖、测试、vet、编译以及编译程序的成功/故障冒烟检查。已通过 GitHub API 确认 checkout@v7 和 setup-go@v7 标签可用。
 配置提交前尚未在 GitHub Actions 实际运行；远端结果以本页后续记录及 PR Checks 为准。本地检查通过不能代替远端结果。
+
+### GitHub Actions 实跑结果
+
+2026-11-15 UTC，[运行 43659867461](https://github.com/eyesofish/ecs282-skill-routing/actions/runs/43659867461) 在提交 `78ad8af5b4a69ceea2f81fd6f66d9ee048fcc461` 上完成，整体 success：
+
+| 检查 | 实际 Go / 平台 | 结果 |
+| --- | --- | --- |
+| Go checks (ubuntu-latest, 1.22.x) | go1.22.12 linux/amd64 | 全部通过，50 秒 |
+| Go checks (windows-latest, stable) | go1.27.4 windows/amd64 | 全部通过，1 分 32 秒 |
+
+两组均通过 gofmt、依赖下载/校验、go test、go vet、构建和编译程序冒烟。远端日志分别记录 `PASS ci-fail-0: exit=0 status=completed records=3` 与 `PASS ci-fail-2: exit=1 status=completed_with_errors records=3`。
+因此，前面“未验证 Go 1.22 / Linux”的限制已由本次实跑补齐；macOS、操作系统级断网、人工 Ctrl+C、掉电恢复及真实模块联调仍未验证。后续文档提交以 PR Checks 对应的新运行状态为准，不能拿本次成功代替后续提交的结果。
