@@ -206,3 +206,13 @@ CLI 零调用测试还比较运行前后整个临时目录的文件哈希与目�
 
 未单独验证 Go 1.22、Linux/macOS、操作系统级断网或人工 Ctrl+C；context 取消有自动测试。未测掉电持久化，不承诺 fsync/crash recovery。没有性能指标或实际模型质量结论。
 A 的当前案例可读，但预测格式与 C mock 不同，详见 [交接差异表](../../docs/C_HANDOFF.md)。真实 BM25、Go/Python 通信、正式评分交接和 DeepSeek 改写均待下一功能。
+
+## 干净检出复验与可追溯版本
+
+- 实现提交：`31768f5`；同步 origin/main 后为 `eb45916`。
+- 首次干净检出发现 Windows core.autocrlf 把 Go 源码变成 CRLF，导致 gofmt 报告差异。新增 `.gitattributes` 固定 Go 文件、go.mod/go.sum 为 LF，提交 `b26374a2d99ef2c4d76775cb089910e44280e25a`。未改业务规则。
+- 在新 worktree `D:\Github\ecs282\work\verify-c-mock-lf` 检出 b26374a，gofmt 无输出、38 个顶层测试和 170 个子测试通过、go vet 与构建通过。此前依赖下载及 go mod verify 也通过。
+- 在仓库外目录运行该干净构建，正常 3/0 退出 0、第二条故障 2/1 退出 1、参数错误退出 2、坏输入和旧目录退出 1；输入/旧文件不变。A 的 5 条案例完成 mock。正式摘要记录上述完整 revision，`code_dirty=false`。
+- README / quickstart / C_HANDOFF 的正常、故障和 go run 命令已实际运行；预期故障命令的退出 1 单独核对，未将其误记为验收失败。
+- 记录在同一证据目录的 `clean-final-tests.jsonl` 与 `smoke-clean/smoke-results.json`。之后交接文档提交不改变上述被测 Go 源码、Schema 或 go.mod/go.sum。
+- 本轮为本地验收，不声称已有 GitHub Actions 通过。工作区另外出现的未跟踪 `.github/` 配置保留原状，未纳入本次实现提交。
