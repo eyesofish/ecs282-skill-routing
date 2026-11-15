@@ -11,3 +11,6 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 /.test-tmp/
+
+# Local evaluation reports.
+/reports/

@@ -1,136 +1,187 @@
-# Kaggle Runbook for Stage 2 Histories
+# Kaggle Runbook: Generating Histories (v3)
 
-This runbook is for Person A. It generates fixed histories; it does not train or
-fine-tune a model.
+Step-by-step instructions for Person A. Kaggle is used only to *run* the
+generator on a GPU. Nothing is trained. Read `docs/history_generation.md`
+first if you want to know how the generator works.
 
-## Before Starting
+There are four GPU phases. Do not start a phase until the previous one passes.
 
-1. Push branch `sijia/dataset` so Kaggle can clone the current code.
-2. Create a Kaggle Notebook and enable Internet.
-3. Select `Settings -> Accelerator -> GPU`.
-4. Import `notebooks/stage2_history_generation_kaggle.ipynb`.
+| Phase | Tasks | Histories | Purpose | Expected GPU time* |
+|---|---|---|---|---|
+| A. Smoke test | 2 dev | 12 | Does v3 produce clean text? | ~0.5 h |
+| B. Pilot | 5 dev | 30 | Proposal's 30-request pilot: runtime/memory | ~1.2 h (incl. A) |
+| C. Formal batches | 60 test | 360 | The real dataset, 3 × 20 tasks | ~4–5 h per batch |
+| D. Finalize | – | 420 cases | Combine and verify; no model | minutes |
 
-Do not select TPU. The project uses the standard Transformers/PyTorch GPU path.
-Kaggle already provides CUDA-compatible PyTorch, so the notebook installs
-`requirements-kaggle.txt` and deliberately does not replace `torch`.
+\*Rough estimates from the v2 pilot speed (~14 generated tokens/s on a T4).
+Phase B measures the real numbers. One Kaggle session lasts at most 12 hours,
+and the weekly GPU quota is about 30 hours.
 
-## Phase 1: Dev Pilot
+## 0. Prepare on Your Computer (every time code/prompts/config change)
 
-Run notebook cells through the pilot verifier. The pilot uses two development
-tasks, not test tasks. It should produce:
+```powershell
+python scripts/integration/check_person_a_handoff.py   # everything must pass
+python -m scripts.data.build_kaggle_bundle               # writes kaggle_stage2_bundle.zip
+```
+
+Upload `kaggle_stage2_bundle.zip` to Kaggle as a **new version** of your private
+dataset `ecs282-stage2-bundle`. The bundle contains only what generation needs:
+configs, base cases, gold files (used by the verifier for review only), fact
+cards, v3 prompts, and scripts.
+
+**Never edit files inside Kaggle.** In the v2 pilot, a prompt was edited in the
+session, and the generated text could no longer be traced to a committed
+prompt. Change files in Git, rebuild the bundle, and re-upload it.
+
+## 1. Set Up the Notebook
+
+1. Import `notebooks/stage2_history_generation_kaggle.ipynb` into Kaggle.
+2. Settings → Accelerator → **GPU T4** (not TPU). Internet → **on**.
+3. Add Input → your `ecs282-stage2-bundle` dataset (latest version).
+4. Run the first two code cells. The second cell must print
+   `config_id: history-generation-v3.3` and `configuration verification passed`.
+   If it does not, the attached bundle is old.
+
+The notebook uses only GPU 0 (`CUDA_VISIBLE_DEVICES=0`). A 3B model fits on
+one T4, and splitting it across two GPUs made v2 slower.
+
+## 2. Phase A — Two-Task Smoke Test
+
+Run section 1 of the notebook. It writes:
 
 ```text
-pilot_checkpoint.jsonl   12 latest-or-earlier generation attempts
-pilot_cases.jsonl        14 cases: 2 No History + 12 generated
-pilot_metadata.jsonl     12 generation metadata records
-pilot_verification.json  automated validation summary
+smoke_v3_checkpoint.jsonl    append-only generation log (one line per history attempt)
+smoke_v3_cases.jsonl         14 cases: 2 No History + 12 generated
+smoke_v3_metadata.jsonl      12 records: tokens, messages, rejected drafts, time, memory
+smoke_v3_verification.json   automated verification summary
 ```
 
-The verifier must exit successfully and report:
+The verifier must finish without error and report:
 
 ```text
-tasks: 2
-cases: 14
-generated_histories: 12
-tokenizer_recounted: true
-leakage_flags: 0
+tasks: 2, cases: 14, generated_histories: 12
+tokenizer_recounted: true, leakage_flags: 0, quality_failures: 0
 ```
 
-The generator applies the same leakage rules before accepting a checkpoint
-record. If a model response mentions answer-management terms such as `skill ID`
-or `ground truth`, that whole history is rejected and retried automatically.
-Because generation is deterministic, every retry adds a numbered revision
-instruction so it does not reproduce the rejected draft verbatim. The final
-verifier repeats the leakage check independently.
-
-Then manually inspect at least one Related and one Unrelated history at every
-length. Check that Related stays in the target domain, Unrelated stays on the
-donor topic, neither repeats the current request, and the conversation sounds
-coherent.
-
-If the prompt needs revision, revise and re-run only on dev. Do not tune the
-prompt after viewing test histories.
-
-After the two-task functional smoke test passes, expand the same dev pilot to
-five tasks (`--task-limit 5`). This produces the proposal's 30 generated-history
-requests (plus five No History controls). The checkpoint metadata records
-per-history generation seconds and peak allocated GPU bytes; summarize these
-before starting held-out test generation.
-
-## Phase 2: Formal Test Generation
-
-Only after the pilot is accepted, run three formal batches. Set:
-
-```python
-RUN_FORMAL_BATCH = True
-FORMAL_TASK_LIMIT = 20
-FORMAL_TASK_OFFSET = 0  # then 20, then 40
-```
-
-Preserve the same `formal_checkpoint.jsonl` between sessions. After all three
-batches succeed, set `FINALIZE_FORMAL = True`. Finalization does not load Qwen;
-it combines the checkpoint into the complete artifacts and runs strict
-verification.
-
-Each 20-task batch is also verified immediately and must report 20 tasks, 140
-cases, 120 generated histories, tokenizer recount enabled, and zero leakage
-flags before its checkpoint is carried into the next session.
-
-The formal run uses all 60 test tasks and produces:
+Generation log lines look like:
 
 ```text
-formal_checkpoint.jsonl  append-only recovery data
-test_cases.jsonl         420 complete answer-free cases
-history_metadata.jsonl   360 generation metadata records
-formal_verification.json strict verification summary
+[3/12] generate 3d-scan-calc__related-4000__v1
+  status=success attempts=1 messages=58 tokens=4012 rejected_drafts=5 seconds=290 top_rejections=it copied wording from the task text x3; it contained emoji x2
 ```
 
-The final verifier must report exactly 60 tasks, 420 cases, 360 generated
-histories, 60 cases in each of the seven conditions, tokenizer recount enabled,
-and zero leakage flags.
+`rejected_drafts` counts turns that were rewritten, and `top_rejections` says
+why. The full counts are saved as `rejection_reasons` in the metadata. A few
+rewrites are normal. If one reason dominates every history (for example,
+"too short" on every turn), stop the cell and fix the cause instead of letting
+it burn GPU time. That is how the v3 → v3.1 change was found.
 
-## Checkpoint and Session Recovery
+If a history ends with `status=error`, rerun the same cell. Errors are
+retried, and successes are skipped.
 
-The generator flushes and synchronizes every completed record before moving to
-the next job. Re-running with the same checkpoint skips successful cases and
-`--retry-errors` retries failed cases.
+### Manual review of the smoke test (required)
 
-Kaggle working storage is session-scoped unless saved as a Notebook output.
-Before a session ends:
+Automated checks cannot judge meaning. Run section 2 of the notebook, read
+**all 12 histories**, and record the results in a table like this one (save it
+as `docs/stage2_smoke_v3_review.md`):
 
-1. Run the ZIP cell.
-2. Download `person-a-stage2-output.zip`, or save a Notebook version whose
-   output contains the checkpoint.
-3. In a new session, upload/attach the previous checkpoint.
-4. Copy it back to the checkpoint path before rerunning the generator.
+| case_id | Pass? | Notes |
+|---|---|---|
+| 3d-scan-calc__related-500__v1 | | |
+| … | | |
 
-Never start a later session with an empty checkpoint unless intentionally
-restarting the entire run.
+A history **passes** only if every answer below is "yes":
 
-## Local Verification After Download
+1. Does it read like one coherent chat in which each assistant turn answers
+   the previous user turn?
+2. Related: is it about the same task, without changing or contradicting any
+   requirement of the final request?
+3. Unrelated: does it stay on the donor topic from the first to the last
+   message, without moving toward the final request's topic?
+4. Is it free of invented numbers, file names, or "results" that the request
+   does not contain?
+5. Is it free of copied request sentences, repetition loops, junk characters,
+   code, and meta talk (donor, notes, instructions)?
 
-Extract the ZIP and run the strict verifier locally after installing only the
-tokenizer dependencies:
+Decision:
+
+- **All 12 pass** → go to Phase B.
+- **Some fail** → describe the pattern in the review file. Change the prompt,
+  skeleton, or checks **on your computer**, bump `config_id` (for example to
+  `history-generation-v3.4`), and add a regression test for the failure. Then
+  rebuild the bundle and rerun Phase A from a **new** checkpoint (delete the
+  old `smoke_v3_*` files or use a new prefix).
+
+## 3. Phase B — Five-Task Pilot (Proposal's 30-Request Pilot)
+
+Set `RUN_PILOT = True` in section 3 and run it. It copies the smoke-test
+checkpoint, so the first two tasks are reused, and generates the remaining 3
+tasks. It prints:
+
+```text
+histories: 30, GPU hours: X, estimated hours for 60 test tasks: Y, peak GPU memory: Z GB
+```
+
+Record X, Y, and Z in `PERSON_A_PROGRESS.md`. Review at least one Related and
+one Unrelated history at each length from the three new tasks, using the same
+checklist. If they pass, **freeze the configuration**: no further changes to
+the config, prompts, skeleton, quality rules, or fact cards. Commit this frozen
+state before Phase C.
+
+## 4. Phase C — Formal Test Generation (Three Sessions)
+
+Session 1: section 4 with `RUN_FORMAL_BATCH = True` and `FORMAL_TASK_OFFSET = 0`.
+Session 2: offset `20`. Session 3: offset `40`.
+
+Each batch writes `batch_<offset>_cases.jsonl`, `batch_<offset>_metadata.jsonl`,
+and `batch_<offset>_verification.json`. Its verifier must report 20 tasks,
+140 cases, 120 generated histories, 0 leakage flags, and 0 quality failures.
+
+**Keep one `formal_checkpoint.jsonl` across all three sessions.**
+
+1. At the end of a session, run section 6 and download the output ZIP.
+2. Upload `formal_checkpoint.jsonl` as a Kaggle dataset, or a new version of it.
+3. In the next session, attach it and set `FORMAL_RESUME_FROM` to its path,
+   for example `/kaggle/input/<dataset>/formal_checkpoint.jsonl`.
+
+Never start a formal session with an empty checkpoint, unless you intend to
+restart the entire formal run.
+
+Do not tune anything after seeing test histories. If a test history fails
+review, record it and decide with the team whether to exclude it, as the
+proposal allows. Do not edit the prompt in the middle of the formal run.
+
+## 5. Phase D — Finalize
+
+After all three batches have succeeded, set `FINALIZE_FORMAL = True` in
+section 5. This step does not load Qwen. It writes `formal_cases.jsonl`
+(420 cases) and `formal_metadata.jsonl` (360 records), then verifies them:
+
+```text
+tasks: 60, cases: 420, generated_histories: 360, 60 per condition,
+tokenizer_recounted: true, leakage_flags: 0, quality_failures: 0
+```
+
+Manual review of the formal set: read at least 18 histories, one for each
+history type and length from 3 different tasks. Also review every case listed
+under `gold_skill_name_mentions_for_review` in `formal_verification.json`.
+
+## 6. After Downloading: Verify Locally and Hand Off
 
 ```powershell
 python -m pip install "transformers>=4.45,<5" "safetensors>=0.4,<1"
 
 python -m scripts.data.verify_stage2_histories `
-  --cases PATH_TO/test_cases.jsonl `
-  --metadata PATH_TO/history_metadata.jsonl `
+  --cases PATH/formal_cases.jsonl `
+  --metadata PATH/formal_metadata.jsonl `
   --base-cases data/stage2/test_no_history_cases.jsonl `
+  --gold data/stage2/test_gold.jsonl `
   --expected-tasks 60 `
-  --report PATH_TO/local_verification.json
+  --report PATH/local_verification.json
 ```
 
-The local command downloads only the pinned tokenizer, not the full language
-model. After it passes, copy the formal case and metadata artifacts into the
-repository paths documented in `data/README.md` and run the complete Person A
-handoff checker.
-
-## Manual Quality Review
-
-Automated checks cannot prove semantic Related/Unrelated quality. Review at
-least 18 histories: one sample for every combination of history type and length
-from three different tasks. Record reviewer, case IDs, pass/fail, and notes.
-Every automatically flagged or failed generation must also be reviewed.
+This downloads only the pinned tokenizer, not the model. When it passes, copy
+the files to `data/stage2/test_cases.jsonl` and
+`data/stage2/history_metadata.jsonl`, update `data/README.md` and
+`PERSON_A_PROGRESS.md`, and give Person C the cases file. The metadata file
+stays with Person A.

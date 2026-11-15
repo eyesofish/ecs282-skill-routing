@@ -5,7 +5,7 @@
 **Working branch:** `sijia/dataset`
 
 **Last updated:** 2026-11-14
-**Overall status:** Stage 1 A-side complete; Step 9 awaits B/C; Stage 2 Step 10 complete; two-task GPU pilot generated and one leakage retry fix awaits rerun
+**Overall status:** Stage 1 A-side complete; Step 9 awaits B/C; Stage 2 Step 10 complete; history generator at v3.3 (automated checks pass, manual review not yet accepted); v3.4 + 3B/7B comparison next
 
 This document tracks Person A's implementation for the ECS 282 Skill Routing
 project. Update the checkboxes and implementation log whenever work is completed
@@ -47,7 +47,7 @@ Person A does not own:
 | Evaluator | Complete | Four metrics, strict completeness checks, and smoke run |
 | Team integration | Blocked | Person A boundary passes; awaiting B's BM25 and C's runner |
 | Full task split | Complete | Deterministic 15 dev / 60 test with zero overlap |
-| History generation | In progress | First 12-history GPU pilot generated; strict validation found one forbidden phrase, and automatic generation-time rejection now awaits Kaggle rerun |
+| History generation | In progress | v2 failed its first GPU pilot. v3 (template skeleton + fact cards + short checked turns) is implemented and tested locally; the next step is the two-task Kaggle smoke test |
 | Final analysis | Not started | Begins after all experiment runs finish |
 
 ## Stage 1: Minimal End-to-End Integration
@@ -214,9 +214,13 @@ split_manifest.json
 ### 11. Implement Fixed History Generation
 
 - [x] Select and record the history-generation model.
-- [x] Create versioned prompts for Related and Unrelated history.
-- [x] Implement deterministic/batch generation with recorded parameters.
-- [ ] Generate target lengths of 500, 2,000, and 4,000 tokens.
+- [x] Create versioned prompts for Related and Unrelated history (v3 turn prompt + skeleton; v1/v2 retired).
+- [x] Create request-only fact cards for all 75 tasks (every fact grounded in its request).
+- [x] Implement deterministic/batch generation with recorded parameters (v3 turn-by-turn assembly).
+- [x] Implement per-turn cleaning, quality checks, and rewrite-with-feedback.
+- [~] Run the v3 two-task Kaggle smoke test and pass manual review of all 12 histories (v3.1 and v3.3 ran and failed manual review; v3.2 run stopped early; v3.4 + model comparison next).
+- [ ] Run the five-task / 30-history dev pilot; record runtime and memory; freeze the config.
+- [ ] Generate target lengths of 500, 2,000, and 4,000 tokens for the 60 test tasks.
 - [ ] Save generated histories as fixed artifacts for repeated experiments.
 - [x] Implement separate metadata recording for target/actual length, model, prompt, and seed.
 - [x] Enforce generate-once/checkpoint/reuse behavior in the batch workflow.
@@ -232,11 +236,15 @@ Total: 60 x 7 = 420 main cases
 
 ### 12. Validate History Quality
 
-- [ ] Validate role/content message structure and chronological order.
-- [ ] Validate target and actual token counts against the agreed tolerance.
-- [ ] Confirm `current_request`, `task_id`, and gold labels remain unchanged.
-- [ ] Check for answer-label or skill-name leakage.
-- [ ] Check for duplicate or malformed cases.
+Automated checks are implemented in `verify_stage2_histories.py`, but they
+count as done only after they pass on the real formal artifact.
+
+- [~] Validate role/content message structure and chronological order (implemented).
+- [~] Validate target and actual token counts against the agreed tolerance (implemented).
+- [~] Confirm `current_request`, `task_id`, and gold labels remain unchanged (implemented).
+- [~] Check for answer-label leakage; report gold skill-name mentions for review (implemented).
+- [~] Check for duplicate or malformed cases (implemented).
+- [~] Check text quality: junk, foreign script, emoji, code, meta talk, copying, repetition, Unrelated drift (implemented).
 - [ ] Manually review samples from every main condition.
 - [ ] Revise or exclude histories that change or obscure the intended task.
 
@@ -315,6 +323,14 @@ above are implementation details that still require confirmation.
 | 2026-11-14 | Aligned the GPU pilot with the proposal | Related prompt tightened to the same underlying task; per-history latency/GPU memory telemetry added for the required 30-request dev pilot |
 | 2026-11-14 | Moved leakage rejection into the generation retry loop after the first successful-length pilot exposed one forbidden `skill ID` phrase | All 32 local tests pass; corrected GPU pilot pending |
 | 2026-11-14 | Added attempt-specific prompt variation for deterministic retries | Prevents a rejected greedy-generation draft from being reproduced verbatim; covered by retry test |
+| 2026-11-14 | Completed the first two-task Kaggle smoke test and documented its stop/go decision | Automated verification passed 14 cases/12 histories with zero leakage flags; manual review rejected all long histories and all Unrelated samples; see `docs/stage2_pilot_2026-11-14.md` |
+| 2026-11-14 | Second-pass diagnosis of all 12 pilot histories and the Kaggle notebook | Primary cause: forced `min_new_tokens` suppresses end-of-turn, producing junk tokens and fake turns; hard `max_new_tokens` truncation; oversized four-message turns; target exposed in Unrelated prompt; in-session prompt edit not in Git. Docs updated; no code changed |
+| 2026-11-14 | Implemented history-generation v3: request-only fact cards, template skeleton, short natural turns assembled to length, per-turn quality gate with rewrite feedback, config-versioned resume, single-GPU backend, quality-aware verifier, v3 notebook, bundle builder | 50 unit tests pass; base/config verifiers pass; the v3 rules reject all 12 v2 pilot histories; dry run plans 12 dev histories; the extracted bundle runs standalone. No GPU run yet |
+| 2026-11-14 | First v3 Kaggle smoke run stopped after 2/12 histories: Qwen wrote ~20–35-token user turns, so 500-token histories failed with "too short" and 2,000 tokens took 15 rewrites. Released v3.1: floors 15/40, "too short" only below half the target, `max_turns` 120, rejection reasons logged | 52 unit tests pass, including a short-user-turn regression test; a simulation over all 75 tasks with a short-writing fake model succeeds for 447/450 histories, with the remaining 3 retried by `--retry-errors`; bundle rebuilt (sha256 `509840d9…`) |
+| 2026-11-14 | v3.1 Kaggle smoke test: 12/12 histories passed the automated checks; manual review (`docs/stage2_smoke_v3_review.md`) found 4 of 9 distinct texts acceptable: user-proposed methods contradicted the 3d-scan task, goal/fact pairs repeated every ~6 turns, summaries were too frequent, and fact cards turned `__init__` into `init`. Unrelated never drifted. Released v3.2 (question-only users, assistant corrects conflicts, shuffled goal x fact schedule, rare summaries, near-duplicate question check, fact-card fixes) | 57 unit tests pass; config/base verifiers and handoff checker pass; bundle rebuilt (sha256 `3bcaf5fb…`). No v3.2 GPU run yet |
+| 2026-11-14 | v3.2 Kaggle smoke run stopped after 2/12 histories: `related-2000` failed (an 8-word technical phrase counted as copying, rejected 3 times), "must ask a question" rejected polite requests ending with a period, and greedy rewrites repeated rejected drafts. Released v3.3: copy check at 10 words, polite requests accepted, seeded sampling for rewrites, 4 drafts per turn | 58 unit tests pass; handoff checker passes; bundle rebuilt (sha256 `6cdc724e…`). No v3.3 GPU run yet |
+| 2026-11-14 | v3.3 Kaggle smoke test: 12/12 automated pass, 0 whole-history retries; manual review not accepted (5 pass, 2 borderline, 5 fail: 3d-scan Related 2000/4000 contradict task facts, 3 histories contain rewrite meta-talk). Recorded in `docs/stage2_smoke_v3_review.md`; v3.4 prompt fixes and a 3B-vs-7B comparison proposed | Manual review |
+| 2026-11-14 | Repository cleanup for team handoff: main README rewritten with step-by-step usage for Persons B and C; `data/README.md` rewritten as the data reference; retired v1/v2 prompts and `docs/stage1_handoff.md` removed (content merged into README); `/reports/` ignored | Handoff checker passes |
 
 ## Update Rules
 
