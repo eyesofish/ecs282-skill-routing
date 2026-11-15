@@ -9,6 +9,7 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
+from scripts.data.create_fact_cards import FactCardError, validate_fact_cards
 from scripts.data.create_stage1_cases import CasePreparationError, read_json, read_tasks
 
 
@@ -85,18 +86,32 @@ def verify_one(split_name: str, expected: int, tasks: dict[str, dict]) -> None:
     if donor_targets != expected_ids:
         raise ValueError(f"{split_name} donor targets do not cover the split")
 
+    # Fact cards: one per task, every fact copied from that task's request only.
+    fact_cards = read_jsonl(ROOT / f"data/stage2/{split_name}_fact_cards.jsonl")
+    validate_fact_cards(fact_cards, cases)
+    if len(fact_cards) != expected:
+        raise ValueError(f"{split_name} must contain {expected} fact cards")
+
 
 def main() -> int:
     try:
         tasks = read_tasks(ROOT / "data/raw/eval_core/tasks.jsonl")
         verify_one("dev", 15, tasks)
         verify_one("test", 60, tasks)
-    except (OSError, KeyError, ValueError, json.JSONDecodeError, CasePreparationError) as error:
+    except (
+        OSError,
+        KeyError,
+        ValueError,
+        json.JSONDecodeError,
+        CasePreparationError,
+        FactCardError,
+    ) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     print("Stage 2 base verification passed")
-    print("dev: 15 no-history cases, 15 gold records, 15 donor pairs")
-    print("test: 60 no-history cases, 60 gold records, 60 donor pairs")
+    print("dev: 15 no-history cases, 15 gold records, 15 donor pairs, 15 fact cards")
+    print("test: 60 no-history cases, 60 gold records, 60 donor pairs, 60 fact cards")
+    print("every fact is copied from its own request: yes")
     print("requests identical to pinned source: yes")
     print("gold labels separate from model inputs: yes")
     return 0
