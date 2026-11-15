@@ -1,0 +1,4 @@
+# Keep Go formatting stable even when a Windows checkout uses core.autocrlf.
+*.go text eol=lf
+go.mod text eol=lf
+go.sum text eol=lf
