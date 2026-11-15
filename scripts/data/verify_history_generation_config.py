@@ -12,31 +12,43 @@ from pathlib import Path
 from scripts.data.history_tokenization import accepted_token_range
 
 
+ACTIVE_CONFIG_ID = "history-generation-v3.3"
 EXPECTED_TARGETS = [500, 2000, 4000]
 EXPECTED_CASES = 420
-REQUIRED_PROMPT_PLACEHOLDERS = {
-    "related": {
-        "{{CURRENT_REQUEST}}",
-        "{{CONVERSATION_SO_FAR}}",
-        "{{MESSAGE_INDEX}}",
-        "{{MESSAGE_ROLE}}",
-        "{{MIN_MESSAGE_TOKENS}}",
-        "{{MAX_MESSAGE_TOKENS}}",
-    },
-    "unrelated": {
-        "{{DONOR_REQUEST}}",
-        "{{CURRENT_REQUEST}}",
-        "{{CONVERSATION_SO_FAR}}",
-        "{{MESSAGE_INDEX}}",
-        "{{MESSAGE_ROLE}}",
-        "{{MIN_MESSAGE_TOKENS}}",
-        "{{MAX_MESSAGE_TOKENS}}",
-    },
+REQUIRED_TURN_PLACEHOLDERS = {
+    "{{PROJECT_NOTES}}",
+    "{{RECENT_MESSAGES}}",
+    "{{SPEAKER}}",
+    "{{TURN_GOAL}}",
+    "{{TARGET_WORDS}}",
+    "{{MAX_WORDS}}",
+}
+# The v3 turn prompt must never receive the target request directly.
+FORBIDDEN_TURN_PLACEHOLDERS = {"{{CURRENT_REQUEST}}", "{{DONOR_REQUEST}}"}
+REQUIRED_GENERATION_KEYS = {
+    "do_sample",
+    "repetition_penalty",
+    "extra_new_tokens",
+    "words_per_token",
+    "recent_messages",
+    "max_turns",
+    "max_turn_attempts",
+    "max_extension_attempts",
+    "max_history_attempts",
+    "turn_tokens",
+    "retry_sampling",
 }
 
 
 class ConfigError(ValueError):
     """Raised when the history-generation configuration is inconsistent."""
+
+
+def _read(path: Path) -> str:
+    try:
+        return path.read_text("utf-8")
+    except OSError as error:
+        raise ConfigError(f"cannot read {path}: {error}") from error
 
 
 def verify_config(config: dict, repository_root: Path) -> list[tuple[int, int]]:
@@ -45,8 +57,8 @@ def verify_config(config: dict, repository_root: Path) -> list[tuple[int, int]]:
     decisions = config.get("implementation_decisions")
     if not isinstance(proposal, dict) or not isinstance(decisions, dict):
         raise ConfigError("missing proposal_requirements or implementation_decisions")
-    if config.get("config_id") != "history-generation-v2":
-        raise ConfigError("active config_id must be history-generation-v2")
+    if config.get("config_id") != ACTIVE_CONFIG_ID:
+        raise ConfigError(f"active config_id must be {ACTIVE_CONFIG_ID}")
     if proposal.get("history_types") != ["related", "unrelated"]:
         raise ConfigError("history types must be related and unrelated")
     if proposal.get("target_lengths_tokens") != EXPECTED_TARGETS:
@@ -73,27 +85,69 @@ def verify_config(config: dict, repository_root: Path) -> list[tuple[int, int]]:
         raise ConfigError("history length tolerance must be 0.05")
     if decisions.get("seed") != 282:
         raise ConfigError("history generation seed must be 282")
+
     generation = decisions.get("generation")
-    if not isinstance(generation, dict) or generation.get("do_sample") is not False:
-        raise ConfigError("v2 generation must use deterministic greedy decoding")
-    if generation.get("max_attempts") != 4:
-        raise ConfigError("v2 generation must allow four attempts per history")
+    if not isinstance(generation, dict):
+        raise ConfigError("generation settings are missing")
+    missing = sorted(REQUIRED_GENERATION_KEYS - set(generation))
+    if missing:
+        raise ConfigError(f"generation settings missing: {missing}")
+    if generation["do_sample"] is not False:
+        raise ConfigError("first attempts must use deterministic greedy decoding")
+    retry = generation["retry_sampling"]
+    if (
+        not isinstance(retry, dict)
+        or not 0 < retry.get("temperature", 0) <= 1.5
+        or not 0 < retry.get("top_p", 0) <= 1
+    ):
+        raise ConfigError("retry_sampling needs temperature in (0, 1.5] and top_p in (0, 1]")
+    if "min_new_tokens" in generation:
+        raise ConfigError("min_new_tokens must not be used (it caused junk in the pilot)")
+    for role in ("user", "assistant"):
+        turn = generation["turn_tokens"].get(role, {})
+        if not 0 < turn.get("min", 0) <= turn.get("target", 0) <= turn.get("max", 0):
+            raise ConfigError(f"{role} turn tokens must satisfy 0 < min <= target <= max")
+    turns = generation["turn_tokens"]
+    smallest_window = accepted_token_range(EXPECTED_TARGETS[0], tolerance)
+    if turns["user"]["min"] + turns["assistant"]["min"] >= smallest_window[0]:
+        raise ConfigError("turn minimums are too large for the 500-token target")
 
     prompts = decisions.get("prompts")
     if not isinstance(prompts, dict):
         raise ConfigError("prompt paths are missing")
-    for history_type, placeholders in REQUIRED_PROMPT_PLACEHOLDERS.items():
-        relative_path = prompts.get(history_type)
-        if not isinstance(relative_path, str):
-            raise ConfigError(f"missing {history_type} prompt path")
-        prompt_path = repository_root / relative_path
-        try:
-            prompt = prompt_path.read_text("utf-8")
-        except OSError as error:
-            raise ConfigError(f"cannot read prompt {prompt_path}: {error}") from error
-        missing = sorted(item for item in placeholders if item not in prompt)
-        if missing:
-            raise ConfigError(f"{history_type} prompt missing placeholders: {missing}")
+    turn_prompt = _read(repository_root / str(prompts.get("turn")))
+    absent = sorted(item for item in REQUIRED_TURN_PLACEHOLDERS if item not in turn_prompt)
+    if absent:
+        raise ConfigError(f"turn prompt missing placeholders: {absent}")
+    exposed = sorted(item for item in FORBIDDEN_TURN_PLACEHOLDERS if item in turn_prompt)
+    if exposed:
+        raise ConfigError(f"turn prompt must not expose raw requests: {exposed}")
+    try:
+        skeleton = json.loads(_read(repository_root / str(prompts.get("skeleton"))))
+    except json.JSONDecodeError as error:
+        raise ConfigError(f"skeleton is not valid JSON: {error}") from error
+    user_goals = skeleton.get("user_goals")
+    if not isinstance(user_goals, list) or len(user_goals) < 2:
+        raise ConfigError("skeleton needs at least two user goals")
+    if not all(isinstance(goal, str) and "{fact}" in goal for goal in user_goals):
+        raise ConfigError("every user goal must contain {fact}")
+    if not skeleton.get("assistant_goals") or not skeleton.get("extension_goal"):
+        raise ConfigError("skeleton needs assistant goals and an extension goal")
+    if not skeleton.get("assistant_summary_goal"):
+        raise ConfigError("skeleton needs an assistant_summary_goal")
+    summary_every = skeleton.get("summary_every")
+    if not isinstance(summary_every, int) or summary_every < 2:
+        raise ConfigError("summary_every must be an integer >= 2")
+    if not all(goal.lower().startswith(("ask", "as someone", "say", "introduce"))
+               for goal in user_goals):
+        raise ConfigError("every user goal must ask the user to ask a question")
+
+    fact_cards = decisions.get("fact_cards")
+    if not isinstance(fact_cards, dict) or set(fact_cards) != {"dev", "test"}:
+        raise ConfigError("fact_cards must list dev and test paths")
+    for path in fact_cards.values():
+        if not (repository_root / path).exists():
+            raise ConfigError(f"fact card file not found: {path}")
 
     return [accepted_token_range(target, tolerance) for target in EXPECTED_TARGETS]
 
@@ -117,6 +171,7 @@ def main() -> int:
         print(f"error: {error}", file=sys.stderr)
         return 1
     print("history-generation configuration verification passed")
+    print(f"config: {config['config_id']}")
     print(f"model: {config['implementation_decisions']['model_id']}")
     print(f"revision: {config['implementation_decisions']['model_revision']}")
     print(f"targets: {EXPECTED_TARGETS}")

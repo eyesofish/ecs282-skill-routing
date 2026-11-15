@@ -1,19 +1,51 @@
 #!/usr/bin/env python3
-"""Generate fixed Related/Unrelated histories with resume-safe checkpoints."""
+"""Generate fixed Related/Unrelated histories (history-generation v3).
+
+How one history is built:
+
+1. Facts: the model sees short, verbatim fragments of a request (a "fact
+   card"), never skill text or labels. Related histories use the target task's
+   own facts. Unrelated histories use only the donor task's facts; the target
+   request is never shown to the model and is used only to *check* for drift.
+2. Skeleton: user turns follow fixed goals from prompts/history/v3/skeleton.json
+   (introduce, ask about an approach, raise an edge case, ...), each filled with
+   one fact. Assistant turns reply to the previous user turn.
+3. Short turns: each turn is one short model call (about 90 user / 170
+   assistant tokens) that may stop naturally. No minimum length is forced,
+   because forcing it produced junk in the 2026-11-14 pilot.
+4. Assembly: turns are added until the summed Qwen token count is inside the
+   accepted range (target +/- 5%). Overshoot is trimmed at sentence
+   boundaries; a small undershoot is closed by extending the last assistant
+   turn with one or two sentences.
+5. Quality gate: every turn is cleaned and checked (scripts/data/history_quality.py)
+   and rewritten with the rejection reasons if it fails.
+
+Checkpoints are append-only and resume-safe across Kaggle sessions.
+"""
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import random
+import re
 import sys
 import time
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from scripts.data.create_fact_cards import FactCardError, validate_fact_cards
 from scripts.data.create_stage1_cases import write_jsonl
+from scripts.data.history_quality import (
+    clean_turn,
+    history_issues,
+    target_only_terms,
+    turn_issues,
+)
 from scripts.data.history_tokenization import (
     HistoryValidationError,
     accepted_token_range,
@@ -25,8 +57,9 @@ from scripts.data.history_tokenization import (
 
 HISTORY_TYPES = ("related", "unrelated")
 TARGET_LENGTHS = (500, 2000, 4000)
-MESSAGE_ROLES = ("user", "assistant", "user", "assistant")
-MESSAGE_WEIGHTS = (2, 3, 2, 3)
+PROMPT_VERSION = "history-v3"
+REJECTED_DRAFTS_KEY = "__rejected_drafts__"
+_SENTENCE_ENDS = re.compile(r"[.!?][\"')\]]*(?=\s|$)")
 
 
 class GenerationError(RuntimeError):
@@ -44,6 +77,8 @@ class HistoryJob:
     target_tokens: int
     donor_task_id: str | None
     donor_request: str | None
+    facts: tuple[str, ...] = ()
+    forbidden_terms: frozenset[str] = field(default_factory=frozenset)
 
     @property
     def condition_id(self) -> str:
@@ -52,6 +87,64 @@ class HistoryJob:
     @property
     def case_id(self) -> str:
         return f"{self.task_id}__{self.condition_id}__v1"
+
+    @property
+    def source_request(self) -> str:
+        """The request whose facts the history is written from."""
+        if self.history_type == "unrelated":
+            assert self.donor_request is not None
+            return self.donor_request
+        return self.current_request
+
+
+@dataclass(frozen=True)
+class GenerationSettings:
+    """Numeric generation parameters from the history config."""
+
+    lower: int
+    upper: int
+    user_min: int
+    user_target: int
+    user_max: int
+    assistant_min: int
+    assistant_target: int
+    assistant_max: int
+    extra_new_tokens: int = 40
+    words_per_token: float = 0.75
+    recent_messages: int = 4
+    max_turns: int = 60
+    max_turn_attempts: int = 3
+    max_extension_attempts: int = 3
+
+    @classmethod
+    def from_config(cls, generation: dict, lower: int, upper: int) -> "GenerationSettings":
+        turns = generation["turn_tokens"]
+        return cls(
+            lower=lower,
+            upper=upper,
+            user_min=turns["user"]["min"],
+            user_target=turns["user"]["target"],
+            user_max=turns["user"]["max"],
+            assistant_min=turns["assistant"]["min"],
+            assistant_target=turns["assistant"]["target"],
+            assistant_max=turns["assistant"]["max"],
+            extra_new_tokens=generation["extra_new_tokens"],
+            words_per_token=generation["words_per_token"],
+            recent_messages=generation["recent_messages"],
+            max_turns=generation["max_turns"],
+            max_turn_attempts=generation["max_turn_attempts"],
+            max_extension_attempts=generation["max_extension_attempts"],
+        )
+
+
+# (prompt, max_new_tokens, sample_seed) -> text. sample_seed None means greedy.
+GenerateText = Callable[[str, int, "int | None"], str]
+
+
+def stable_seed(*parts: object) -> int:
+    """A process-independent 31-bit seed (Python's hash() is randomized)."""
+    digest = hashlib.sha256(":".join(map(str, parts)).encode("utf-8")).hexdigest()
+    return int(digest[:8], 16) & 0x7FFFFFFF
 
 
 def read_json(path: Path) -> object:
@@ -100,6 +193,7 @@ def load_donor_map(path: Path) -> dict[str, str]:
 def plan_jobs(
     base_cases: list[dict],
     donor_map: dict[str, str],
+    fact_cards: dict[str, dict],
     history_types: tuple[str, ...] = HISTORY_TYPES,
     target_lengths: tuple[int, ...] = TARGET_LENGTHS,
 ) -> list[HistoryJob]:
@@ -118,6 +212,10 @@ def plan_jobs(
             raise GenerationError(f"duplicate base task: {task_id}")
         requests[task_id] = request
         splits[task_id] = split
+    try:
+        validate_fact_cards(list(fact_cards.values()), base_cases)
+    except FactCardError as error:
+        raise GenerationError(str(error)) from error
 
     jobs: list[HistoryJob] = []
     for task_id in sorted(requests):
@@ -128,6 +226,13 @@ def plan_jobs(
             donor_request = requests.get(donor_id) if donor_id is not None else None
             if history_type == "unrelated" and donor_request is None:
                 raise GenerationError(f"missing usable donor for {task_id}")
+            fact_task = donor_id if history_type == "unrelated" else task_id
+            facts = tuple(fact_cards[fact_task]["facts"])
+            forbidden = (
+                frozenset(target_only_terms(requests[task_id], donor_request))
+                if donor_request is not None
+                else frozenset()
+            )
             for target in target_lengths:
                 if target not in TARGET_LENGTHS:
                     raise GenerationError(f"unsupported target length: {target}")
@@ -140,145 +245,326 @@ def plan_jobs(
                         target_tokens=target,
                         donor_task_id=donor_id,
                         donor_request=donor_request,
+                        facts=facts,
+                        forbidden_terms=forbidden,
                     )
                 )
     return jobs
 
 
-def allocate_tokens(total: int) -> tuple[int, int, int, int]:
-    """Allocate an exact token total across four messages with 2:3:2:3 weights."""
-    if total < len(MESSAGE_ROLES):
-        raise GenerationError("message token budget is too small")
-    weight_total = sum(MESSAGE_WEIGHTS)
-    allocations = [total * weight // weight_total for weight in MESSAGE_WEIGHTS]
-    for index in range(total - sum(allocations)):
-        allocations[-1 - (index % len(allocations))] += 1
-    return tuple(allocations)  # type: ignore[return-value]
+# --------------------------------------------------------------------------
+# Prompt rendering
+# --------------------------------------------------------------------------
 
 
-def conversation_so_far(history: list[dict[str, str]]) -> str:
+def render_notes(facts: tuple[str, ...]) -> str:
+    return "\n".join(f"- {fact}" for fact in facts)
+
+
+def render_recent(history: list[dict[str, str]], limit: int) -> str:
     if not history:
-        return "(none; this is the first message)"
+        return "(none; this is the first message of the chat)"
     return "\n\n".join(
-        f"{message['role'].upper()}:\n{message['content']}" for message in history
+        f"{message['role'].capitalize()}: {message['content']}"
+        for message in history[-limit:]
     )
 
 
-def render_message_prompt(
+def render_turn_prompt(
     template: str,
-    job: HistoryJob,
-    role: str,
-    message_index: int,
-    minimum_tokens: int,
-    maximum_tokens: int,
+    *,
+    facts: tuple[str, ...],
     history: list[dict[str, str]],
+    speaker: str,
+    goal: str,
+    target_words: int,
+    max_words: int,
+    recent_limit: int,
 ) -> str:
-    prompt = template.replace("{{CURRENT_REQUEST}}", job.current_request)
-    prompt = prompt.replace("{{MESSAGE_ROLE}}", role)
-    prompt = prompt.replace("{{MESSAGE_INDEX}}", str(message_index))
-    prompt = prompt.replace("{{MIN_MESSAGE_TOKENS}}", str(minimum_tokens))
-    prompt = prompt.replace("{{MAX_MESSAGE_TOKENS}}", str(maximum_tokens))
-    prompt = prompt.replace("{{CONVERSATION_SO_FAR}}", conversation_so_far(history))
-    if job.history_type == "unrelated":
-        if job.donor_request is None:
-            raise GenerationError(f"missing donor request for {job.case_id}")
-        prompt = prompt.replace("{{DONOR_REQUEST}}", job.donor_request)
+    prompt = template
+    replacements = {
+        "{{PROJECT_NOTES}}": render_notes(facts),
+        "{{RECENT_MESSAGES}}": render_recent(history, recent_limit),
+        "{{SPEAKER}}": speaker,
+        "{{TURN_GOAL}}": goal,
+        "{{TARGET_WORDS}}": str(target_words),
+        "{{MAX_WORDS}}": str(max_words),
+    }
+    for placeholder, value in replacements.items():
+        prompt = prompt.replace(placeholder, value)
     if "{{" in prompt or "}}" in prompt:
-        raise GenerationError(f"unresolved prompt placeholder for {job.case_id}")
+        raise GenerationError("unresolved placeholder in turn prompt")
     return prompt
 
 
-def clean_message_response(text: str, role: str) -> str:
-    """Normalize one plain-text model message without parsing structured output."""
-    stripped = text.strip()
-    if stripped.startswith("```"):
-        lines = stripped.splitlines()
-        if lines and lines[0].startswith("```"):
-            lines = lines[1:]
-        if lines and lines[-1].strip() == "```":
-            lines = lines[:-1]
-        stripped = "\n".join(lines).strip()
-    lowered = stripped.lower()
-    for prefix in (f"{role}:", f"{role} message:"):
-        if lowered.startswith(prefix):
-            stripped = stripped[len(prefix) :].lstrip()
-            break
-    if not stripped:
-        raise GenerationError("model returned an empty message")
-    return stripped
+def goal_fact_schedule(
+    skeleton: dict, facts: tuple[str, ...], fact_source_task: str, offset: int
+) -> list[tuple[int, int]]:
+    """Every (user goal, fact) pair except the intro goal, in a fixed shuffled order.
+
+    Seeding by the fact-source task (not the target) keeps the deliberate
+    property that Unrelated(A) uses the same text as Related(donor of A).
+    Each pair is used once before any pair repeats, which removes the short
+    repetition cycle seen in the v3.1 smoke test.
+    """
+    pairs = [
+        (goal_index, fact_index)
+        for goal_index in range(1, len(skeleton["user_goals"]))
+        for fact_index in range(len(facts))
+    ]
+    random.Random(f"history-v3.2:{fact_source_task}:{offset}").shuffle(pairs)
+    return pairs
+
+
+def user_goal(
+    skeleton: dict,
+    facts: tuple[str, ...],
+    user_index: int,
+    schedule: list[tuple[int, int]],
+) -> str:
+    goals = skeleton["user_goals"]
+    if user_index == 0:
+        return goals[0].replace("{fact}", facts[0])
+    goal_index, fact_index = schedule[(user_index - 1) % len(schedule)]
+    return goals[goal_index].replace("{fact}", facts[fact_index])
+
+
+def assistant_goal(skeleton: dict, user_index: int, offset: int) -> str:
+    if (user_index + 1) % skeleton["summary_every"] == 0:
+        return skeleton["assistant_summary_goal"]
+    goals = skeleton["assistant_goals"]
+    return goals[(user_index + offset) % len(goals)]
+
+
+# --------------------------------------------------------------------------
+# Turn writing and assembly
+# --------------------------------------------------------------------------
+
+
+def token_count(tokenizer: object, text: str) -> int:
+    return len(tokenizer.encode(text, add_special_tokens=False))  # type: ignore[attr-defined]
+
+
+def fit_to_cap(text: str, cap: int, tokenizer: object) -> str:
+    """Return the longest sentence-complete prefix within ``cap`` tokens."""
+    if token_count(tokenizer, text) <= cap:
+        return text
+    for match in reversed(list(_SENTENCE_ENDS.finditer(text))):
+        prefix = text[: match.end()].rstrip()
+        if token_count(tokenizer, prefix) <= cap:
+            return prefix
+    return ""
+
+
+class TurnWriter:
+    """Writes one checked turn, rewriting it with feedback when it fails."""
+
+    def __init__(
+        self,
+        job: HistoryJob,
+        template: str,
+        tokenizer: object,
+        generate: GenerateText,
+        settings: GenerationSettings,
+        stats: Counter[str] | None = None,
+    ):
+        self.job = job
+        self.template = template
+        self.tokenizer = tokenizer
+        self.generate = generate
+        self.settings = settings
+        # Shared across history attempts so the metadata explains every rewrite.
+        self.stats: Counter[str] = stats if stats is not None else Counter()
+
+    @property
+    def rejected_drafts(self) -> int:
+        return self.stats[REJECTED_DRAFTS_KEY]
+
+    def _reject(self, reasons: list[str]) -> None:
+        self.stats[REJECTED_DRAFTS_KEY] += 1
+        for reason in reasons:
+            # Group variants such as "copied ... (e.g. 'x y z')" under one key.
+            self.stats[re.split(r" \(e\.g\.|:|;", reason)[0]] += 1
+
+    def write(
+        self,
+        *,
+        history: list[dict[str, str]],
+        speaker: str,
+        goal: str,
+        target_tokens: int,
+        cap: int,
+        minimum: int,
+    ) -> str:
+        settings = self.settings
+        target_words = max(5, round(target_tokens * settings.words_per_token))
+        max_words = max(target_words, round(cap * settings.words_per_token))
+        earlier = [message["content"] for message in history]
+        earlier_user = [m["content"] for m in history if m["role"] == "user"]
+        # A turn is "too short" only below the configured floor AND below half
+        # its target. Mildly short turns are fine: the next turn or the final
+        # extension makes up the remaining length.
+        floor = min(minimum, max(1, target_tokens // 2))
+        reasons: list[str] = []
+        for attempt in range(settings.max_turn_attempts):
+            prompt = render_turn_prompt(
+                self.template,
+                facts=self.job.facts,
+                history=history,
+                speaker=speaker,
+                goal=goal,
+                target_words=target_words,
+                max_words=max_words,
+                recent_limit=settings.recent_messages,
+            )
+            if reasons:
+                prompt += (
+                    "\n\nYour previous draft was rejected because "
+                    + "; ".join(reasons)
+                    + ". Write a new draft that fixes this."
+                )
+            # First attempt: greedy. Rewrites: seeded sampling, because a greedy
+            # rewrite often repeated the rejected draft (v3.2 Kaggle run). The
+            # seed depends only on the case, position, and attempt, so reruns
+            # on the same software/hardware reproduce the same text.
+            sample_seed = (
+                stable_seed(self.job.case_id, len(history), speaker, attempt)
+                if attempt > 0
+                else None
+            )
+            raw = self.generate(prompt, cap + settings.extra_new_tokens, sample_seed)
+            cleaned = clean_turn(raw)
+            text = fit_to_cap(cleaned, cap, self.tokenizer)
+            if cleaned and not text:
+                reasons = [f"it was too long; stay under {max_words} words"]
+                self._reject(reasons)
+                continue
+            reasons = turn_issues(
+                text,
+                source_request=self.job.source_request,
+                earlier_turns=earlier,
+                forbidden_terms=set(self.job.forbidden_terms) or None,
+                role=speaker,
+                earlier_user_turns=earlier_user,
+            )
+            if text and token_count(self.tokenizer, text) < floor:
+                reasons.append(f"it was too short; write about {target_words} words")
+            if not reasons:
+                return text
+            self._reject(reasons)
+        raise GenerationError(
+            f"{speaker} turn failed {settings.max_turn_attempts} times: "
+            + "; ".join(reasons)
+        )
+
+
+def assemble_history(
+    job: HistoryJob,
+    template: str,
+    skeleton: dict,
+    tokenizer: object,
+    generate: GenerateText,
+    settings: GenerationSettings,
+    *,
+    offset: int = 0,
+    stats: Counter[str] | None = None,
+) -> list[dict[str, str]]:
+    """Build one history whose summed token count is inside [lower, upper]."""
+    writer = TurnWriter(job, template, tokenizer, generate, settings, stats)
+    history: list[dict[str, str]] = []
+    counts: list[int] = []
+    pair_minimum = settings.user_min + settings.assistant_min
+    schedule = goal_fact_schedule(
+        skeleton, job.facts, job.donor_task_id or job.task_id, offset
+    )
+    user_index = 0
+    while len(history) < settings.max_turns:
+        total = sum(counts)
+        room = settings.upper - total
+        if room < pair_minimum:
+            raise GenerationError("no room left for another user/assistant exchange")
+
+        user_cap = min(settings.user_max, room - settings.assistant_min)
+        user_text = writer.write(
+            history=history,
+            speaker="user",
+            goal=user_goal(skeleton, job.facts, user_index, schedule),
+            target_tokens=min(settings.user_target, user_cap),
+            cap=user_cap,
+            minimum=min(settings.user_min, user_cap),
+        )
+        history.append({"role": "user", "content": user_text})
+        counts.append(token_count(tokenizer, user_text))
+
+        total = sum(counts)
+        need = settings.lower - total
+        room = settings.upper - total
+        assistant_cap = min(settings.assistant_max, room)
+        if need <= settings.assistant_max:
+            assistant_target = max(settings.assistant_min, (max(need, 0) + room) // 2)
+        else:
+            assistant_target = settings.assistant_target
+        assistant_text = writer.write(
+            history=history,
+            speaker="assistant",
+            goal=assistant_goal(skeleton, user_index, offset),
+            target_tokens=min(assistant_target, assistant_cap),
+            cap=assistant_cap,
+            minimum=min(settings.assistant_min, assistant_cap),
+        )
+        history.append({"role": "assistant", "content": assistant_text})
+        counts.append(token_count(tokenizer, assistant_text))
+
+        extensions = 0
+        while (
+            sum(counts) < settings.lower
+            and settings.upper - sum(counts) < pair_minimum
+        ):
+            extensions += 1
+            if extensions > settings.max_extension_attempts:
+                raise GenerationError("could not close the final length gap")
+            need = settings.lower - sum(counts)
+            room = settings.upper - sum(counts)
+            previous = history[-1]["content"]
+            extension = writer.write(
+                history=history,
+                speaker="assistant",
+                goal=skeleton["extension_goal"],
+                target_tokens=max(10, (need + room) // 2),
+                cap=room,
+                minimum=1,
+            )
+            # Tokenizing the joined text can differ by a token from the sum of
+            # the parts, so re-fit the joined message to the remaining budget.
+            combined = fit_to_cap(f"{previous} {extension}", counts[-1] + room, tokenizer)
+            if not combined:
+                combined = previous
+            history[-1] = {"role": "assistant", "content": combined}
+            counts[-1] = token_count(tokenizer, combined)
+
+        if settings.lower <= sum(counts) <= settings.upper:
+            return history
+        user_index += 1
+    raise GenerationError(f"history exceeded {settings.max_turns} messages")
 
 
 def generate_one(
     job: HistoryJob,
     template: str,
+    skeleton: dict,
     tokenizer: object,
-    generate_text: Callable[[str, int, int], str],
+    generate: GenerateText,
+    generation: dict,
     *,
     tolerance: float,
-    max_new_tokens: int,
-    max_attempts: int,
+    max_history_attempts: int,
 ) -> dict:
-    """Generate four plain-text messages within the accepted token range."""
+    """Generate one history, retrying the whole history with a new rotation."""
     lower, upper = accepted_token_range(job.target_tokens, tolerance)
-    minimums = allocate_tokens(lower)
-    maximums = allocate_tokens(upper)
-    if max(maximums) > max_new_tokens:
-        raise GenerationError("per-message token budget exceeds max_new_tokens")
+    settings = GenerationSettings.from_config(generation, lower, upper)
     errors: list[str] = []
-    for attempt in range(1, max_attempts + 1):
-        history: list[dict[str, str]] = []
-        try:
-            for index, role in enumerate(MESSAGE_ROLES):
-                prompt = render_message_prompt(
-                    template,
-                    job,
-                    role,
-                    index + 1,
-                    minimums[index],
-                    maximums[index],
-                    history,
-                )
-                if attempt > 1:
-                    prompt += (
-                        f"\n\nRetry instruction {attempt}: A previous deterministic "
-                        "draft failed an automated content or length check. Use "
-                        "substantially different wording. Never write the exact "
-                        "phrases 'skill ID' or 'ground truth', including when "
-                        "explaining that they should not be discussed."
-                    )
-                response = generate_text(prompt, minimums[index], maximums[index])
-                history.append(
-                    {"role": role, "content": clean_message_response(response, role)}
-                )
-            validate_history_structure(history)
-            leakage_flags = find_history_leakage(history, job.current_request)
-            if leakage_flags:
-                raise GenerationError(
-                    "possible leakage: " + ", ".join(leakage_flags)
-                )
-            actual = count_history_tokens(history, tokenizer)
-        except (GenerationError, HistoryValidationError, ValueError) as error:
-            errors.append(str(error))
-            continue
-        if lower <= actual <= upper:
-            return {
-                "schema_version": "1.0",
-                "case_id": job.case_id,
-                "task_id": job.task_id,
-                "split": job.split,
-                "condition_id": job.condition_id,
-                "history_type": job.history_type,
-                "target_tokens": job.target_tokens,
-                "actual_tokens": actual,
-                "donor_task_id": job.donor_task_id,
-                "attempt_count": attempt,
-                "status": "success",
-                "history": history,
-                "message_min_tokens": list(minimums),
-                "message_max_tokens": list(maximums),
-            }
-        errors.append(f"actual token count {actual} is outside {lower}-{upper}")
-    return {
+    stats: Counter[str] = Counter()
+    base_record = {
         "schema_version": "1.0",
         "case_id": job.case_id,
         "task_id": job.task_id,
@@ -287,10 +573,49 @@ def generate_one(
         "history_type": job.history_type,
         "target_tokens": job.target_tokens,
         "donor_task_id": job.donor_task_id,
-        "attempt_count": max_attempts,
+        "fact_source_task_id": job.donor_task_id or job.task_id,
+    }
+    for attempt in range(1, max_history_attempts + 1):
+        try:
+            history = assemble_history(
+                job, template, skeleton, tokenizer, generate, settings,
+                offset=attempt - 1, stats=stats,
+            )
+            validate_history_structure(history)
+            leakage = find_history_leakage(history, job.current_request)
+            if leakage:
+                raise GenerationError("possible leakage: " + ", ".join(leakage))
+            actual = count_history_tokens(history, tokenizer)
+            if not lower <= actual <= upper:
+                raise GenerationError(f"actual token count {actual} outside {lower}-{upper}")
+        except (GenerationError, HistoryValidationError, ValueError) as error:
+            errors.append(str(error))
+            continue
+        rejected_total = stats.pop(REJECTED_DRAFTS_KEY, 0)
+        return {
+            **base_record,
+            "actual_tokens": actual,
+            "message_count": len(history),
+            "rejected_turn_drafts": rejected_total,
+            "rejection_reasons": dict(stats.most_common()),
+            "attempt_count": attempt,
+            "status": "success",
+            "history": history,
+        }
+    rejected_total = stats.pop(REJECTED_DRAFTS_KEY, 0)
+    return {
+        **base_record,
+        "rejected_turn_drafts": rejected_total,
+        "rejection_reasons": dict(stats.most_common()),
+        "attempt_count": max_history_attempts,
         "status": "error",
         "error": errors[-1] if errors else "generation failed without an error message",
     }
+
+
+# --------------------------------------------------------------------------
+# Checkpoints and materialization
+# --------------------------------------------------------------------------
 
 
 def append_checkpoint(path: Path, record: dict) -> None:
@@ -314,15 +639,21 @@ def latest_checkpoint_records(path: Path) -> dict[str, dict]:
     return latest
 
 
-def checkpoint_success_is_safe(record: dict, job: HistoryJob) -> bool:
-    """Return whether a saved success still passes current content safeguards."""
-    if record.get("status") != "success":
+def checkpoint_success_is_safe(record: dict, job: HistoryJob, config_id: str) -> bool:
+    """Reuse a saved success only if it came from this config and still passes."""
+    if record.get("status") != "success" or record.get("config_id") != config_id:
         return False
     try:
         history = validate_history_structure(record.get("history"))
     except HistoryValidationError:
         return False
-    return not find_history_leakage(history, job.current_request)
+    if find_history_leakage(history, job.current_request):
+        return False
+    return not history_issues(
+        history,
+        source_request=job.source_request,
+        forbidden_terms=set(job.forbidden_terms) or None,
+    )
 
 
 def materialize_cases(
@@ -353,10 +684,26 @@ def materialize_cases(
     return cases, metadata
 
 
-class QwenBackend:
-    """Pinned Hugging Face Transformers backend used on Kaggle GPU."""
+# --------------------------------------------------------------------------
+# Model backend
+# --------------------------------------------------------------------------
 
-    def __init__(self, model_id: str, revision: str, seed: int, allow_cpu: bool):
+
+class QwenBackend:
+    """Pinned Hugging Face Transformers backend used on a single GPU."""
+
+    def __init__(
+        self,
+        model_id: str,
+        revision: str,
+        seed: int,
+        allow_cpu: bool,
+        repetition_penalty: float,
+        retry_sampling: dict | None = None,
+    ):
+        # Sampling settings used only for rewrite attempts, e.g.
+        # {"temperature": 0.7, "top_p": 0.9}.
+        self.retry_sampling = dict(retry_sampling or {})
         try:
             import torch
             from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -371,13 +718,15 @@ class QwenBackend:
         if torch.cuda.is_available():
             torch.cuda.manual_seed_all(seed)
         self.torch = torch
+        self.repetition_penalty = repetition_penalty
         self.tokenizer = AutoTokenizer.from_pretrained(model_id, revision=revision)
-        dtype = torch.float16 if torch.cuda.is_available() else torch.float32
+        on_gpu = torch.cuda.is_available()
         self.model = AutoModelForCausalLM.from_pretrained(
             model_id,
             revision=revision,
-            dtype=dtype,
-            device_map="auto",
+            dtype=torch.float16 if on_gpu else torch.float32,
+            # One 3B fp16 model fits on one T4; splitting across GPUs is slower.
+            device_map={"": 0} if on_gpu else None,
         )
         self.model.generation_config.do_sample = False
         self.model.generation_config.temperature = None
@@ -399,7 +748,7 @@ class QwenBackend:
         ]
 
     def generate(
-        self, prompt: str, min_new_tokens: int, max_new_tokens: int
+        self, prompt: str, max_new_tokens: int, sample_seed: int | None = None
     ) -> str:
         messages = [{"role": "user", "content": prompt}]
         inputs = self.tokenizer.apply_chat_template(
@@ -409,17 +758,27 @@ class QwenBackend:
             return_dict=True,
             return_tensors="pt",
         ).to(self.model.device)
+        sampling: dict = {"do_sample": False}
+        if sample_seed is not None:
+            self.torch.manual_seed(sample_seed)
+            sampling = {"do_sample": True, **self.retry_sampling}
         with self.torch.inference_mode():
+            # No min_new_tokens: the model must be free to end its turn.
             output = self.model.generate(
                 **inputs,
-                min_new_tokens=min_new_tokens,
                 max_new_tokens=max_new_tokens,
-                do_sample=False,
+                repetition_penalty=self.repetition_penalty,
                 use_cache=True,
                 pad_token_id=self.tokenizer.eos_token_id,
+                **sampling,
             )
         generated = output[0, inputs["input_ids"].shape[-1] :]
         return self.tokenizer.decode(generated, skip_special_tokens=True)
+
+
+# --------------------------------------------------------------------------
+# Command line
+# --------------------------------------------------------------------------
 
 
 def parse_args() -> argparse.Namespace:
@@ -429,6 +788,9 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--donors", type=Path, default=Path("data/stage2/unrelated_donors.json")
+    )
+    parser.add_argument(
+        "--fact-cards", type=Path, default=Path("data/stage2/test_fact_cards.jsonl")
     )
     parser.add_argument(
         "--config", type=Path, default=Path("data/config/history_generation_v1.json")
@@ -446,7 +808,6 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--task-limit", type=int)
     parser.add_argument("--task-offset", type=int, default=0)
-    parser.add_argument("--max-attempts", type=int)
     parser.add_argument("--retry-errors", action="store_true")
     parser.add_argument("--allow-cpu", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
@@ -460,7 +821,9 @@ def main() -> int:
         config = read_json(args.config)
         if not isinstance(config, dict):
             raise GenerationError("history config must be an object")
+        config_id = config["config_id"]
         decisions = config["implementation_decisions"]
+        generation = decisions["generation"]
         proposal = config["proposal_requirements"]
         all_base_cases = read_jsonl(args.base_cases)
         if args.task_offset < 0:
@@ -476,15 +839,17 @@ def main() -> int:
             selected_task_ids = {case["task_id"] for case in base_cases}
         if not base_cases:
             raise GenerationError("task selection is empty")
-        donors = load_donor_map(args.donors)
+        fact_cards = {card["task_id"]: card for card in read_jsonl(args.fact_cards)}
         jobs = plan_jobs(
             all_base_cases,
-            donors,
+            load_donor_map(args.donors),
+            fact_cards,
             tuple(proposal["history_types"]),
             tuple(proposal["target_lengths_tokens"]),
         )
         if selected_task_ids is not None:
             jobs = [job for job in jobs if job.task_id in selected_task_ids]
+        print(f"config: {config_id}")
         print(f"planned tasks: {len(base_cases)}")
         print(f"planned generated histories: {len(jobs)}")
         print(f"planned total cases including No History: {len(base_cases) + len(jobs)}")
@@ -496,7 +861,7 @@ def main() -> int:
             failures = [
                 job.case_id
                 for job in jobs
-                if not checkpoint_success_is_safe(latest.get(job.case_id, {}), job)
+                if not checkpoint_success_is_safe(latest.get(job.case_id, {}), job, config_id)
             ]
             if failures:
                 raise GenerationError(
@@ -514,18 +879,17 @@ def main() -> int:
             decisions["model_revision"],
             decisions["seed"],
             args.allow_cpu,
+            generation["repetition_penalty"],
+            generation["retry_sampling"],
         )
-        templates = {
-            history_type: Path(decisions["prompts"][history_type]).read_text("utf-8")
-            for history_type in HISTORY_TYPES
-        }
-        max_attempts = args.max_attempts or decisions["generation"]["max_attempts"]
+        template = Path(decisions["prompts"]["turn"]).read_text("utf-8")
+        skeleton = read_json(Path(decisions["prompts"]["skeleton"]))
         for index, job in enumerate(jobs, start=1):
             existing = latest.get(job.case_id)
-            if existing and checkpoint_success_is_safe(existing, job):
-                print(f"[{index}/{len(jobs)}] skip {job.case_id}: {existing['status']}")
+            if existing and checkpoint_success_is_safe(existing, job, config_id):
+                print(f"[{index}/{len(jobs)}] skip {job.case_id}: success")
                 continue
-            if existing and not args.retry_errors:
+            if existing and existing.get("status") == "error" and not args.retry_errors:
                 print(
                     f"[{index}/{len(jobs)}] skip {job.case_id}: "
                     "checkpoint needs --retry-errors"
@@ -536,21 +900,23 @@ def main() -> int:
             started = time.perf_counter()
             record = generate_one(
                 job,
-                templates[job.history_type],
+                template,
+                skeleton,  # type: ignore[arg-type]
                 backend.tokenizer,
                 backend.generate,
+                generation,
                 tolerance=decisions["length_tolerance_fraction"],
-                max_new_tokens=decisions["generation"]["max_new_tokens"],
-                max_attempts=max_attempts,
+                max_history_attempts=generation["max_history_attempts"],
             )
             peak_memory = backend.peak_memory_bytes()
             record.update(
                 {
+                    "config_id": config_id,
                     "model_id": decisions["model_id"],
                     "model_revision": decisions["model_revision"],
                     "tokenizer_id": decisions["tokenizer_id"],
                     "tokenizer_revision": decisions["tokenizer_revision"],
-                    "prompt_version": "history-v2",
+                    "prompt_version": PROMPT_VERSION,
                     "seed": decisions["seed"],
                     "generation_seconds": round(time.perf_counter() - started, 6),
                     "peak_gpu_memory_bytes_by_device": peak_memory,
@@ -559,12 +925,27 @@ def main() -> int:
             )
             append_checkpoint(args.checkpoint, record)
             latest[job.case_id] = record
-            print(f"  status={record['status']} attempts={record['attempt_count']}")
+            detail = (
+                f"messages={record['message_count']} tokens={record['actual_tokens']} "
+                f"rejected_drafts={record['rejected_turn_drafts']}"
+                if record["status"] == "success"
+                else f"error={record['error']}"
+            )
+            top_reasons = list(record["rejection_reasons"].items())[:3]
+            if top_reasons:
+                detail += " top_rejections=" + "; ".join(
+                    f"{reason} x{count}" for reason, count in top_reasons
+                )
+            print(
+                f"  status={record['status']} attempts={record['attempt_count']} "
+                f"{detail} seconds={record['generation_seconds']:.0f}",
+                flush=True,
+            )
 
         failures = [
             job.case_id
             for job in jobs
-            if not checkpoint_success_is_safe(latest.get(job.case_id, {}), job)
+            if not checkpoint_success_is_safe(latest.get(job.case_id, {}), job, config_id)
         ]
         if failures:
             print(f"error: {len(failures)} histories are not successful", file=sys.stderr)

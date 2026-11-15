@@ -1,29 +1,65 @@
-"""Tests for planning, retrying, and materializing fixed histories."""
+"""Tests for v3 history planning, turn assembly, retries, and materialization."""
 
 from __future__ import annotations
 
+import itertools
+import json
+import re
 import unittest
+from pathlib import Path
 
 from scripts.data.generate_histories import (
     GenerationError,
-    allocate_tokens,
+    assistant_goal,
+    goal_fact_schedule,
+    stable_seed,
     checkpoint_success_is_safe,
-    clean_message_response,
+    fit_to_cap,
     generate_one,
     materialize_cases,
     plan_jobs,
+    render_turn_prompt,
 )
+from scripts.data.history_tokenization import count_history_tokens
+
+
+ROOT = Path(__file__).resolve().parents[1]
+TEMPLATE = (ROOT / "prompts/history/v3/turn.md").read_text("utf-8")
+SKELETON = json.loads((ROOT / "prompts/history/v3/skeleton.json").read_text("utf-8"))
+GENERATION = json.loads(
+    (ROOT / "data/config/history_generation_v1.json").read_text("utf-8")
+)["implementation_decisions"]["generation"]
+CONFIG_ID = "history-generation-v3"
 
 
 class WhitespaceTokenizer:
-    def encode(self, text: str, *, add_special_tokens: bool) -> list[int]:
-        self.assert_no_special_tokens(add_special_tokens)
-        return list(range(len(text.split())))
-
-    @staticmethod
-    def assert_no_special_tokens(value: bool) -> None:
-        if value:
+    def encode(self, text: str, *, add_special_tokens: bool) -> list[str]:
+        if add_special_tokens:
             raise AssertionError("special tokens must not be counted")
+        return text.split()
+
+
+class FakeModel:
+    """Writes fresh, never-repeating sentences of roughly the requested length."""
+
+    def __init__(self) -> None:
+        self.counter = itertools.count()
+        self.prompts: list[str] = []
+
+    def sentence(self, size: int = 10, end: str = ".") -> str:
+        return " ".join(f"w{next(self.counter)}" for _ in range(size)) + end
+
+    def __call__(self, prompt: str, _max_new_tokens: int, _seed: int | None = None) -> str:
+        self.prompts.append(prompt)
+        words = int(re.search(r"about (\d+) words", prompt).group(1))
+        sentences = max(1, words // 10)
+        # v3.2 requires user turns to ask a question.
+        end = "?" if is_user_prompt(prompt) else "."
+        return " ".join(self.sentence(end=end) for _ in range(sentences))
+
+
+def is_user_prompt(prompt: str) -> bool:
+    return "The speaker is: user" in prompt
 
 
 class GenerateHistoriesTest(unittest.TestCase):
@@ -31,124 +67,237 @@ class GenerateHistoriesTest(unittest.TestCase):
         self.base_cases = [
             {
                 "schema_version": "1.0",
-                "case_id": "a__no-history__v1",
-                "task_id": "a",
+                "case_id": f"{task}__no-history__v1",
+                "task_id": task,
                 "split": "dev",
                 "condition_id": "no-history",
-                "current_request": "target request a",
+                "current_request": request,
                 "history": [],
-            },
-            {
-                "schema_version": "1.0",
-                "case_id": "b__no-history__v1",
-                "task_id": "b",
-                "split": "dev",
-                "condition_id": "no-history",
-                "current_request": "donor request b",
-                "history": [],
-            },
+            }
+            for task, request in (
+                ("a", "Compute the triangle mesh volume from the binary scan file."),
+                ("b", "Tune the cruise controller gains for the vehicle simulation."),
+            )
         ]
+        self.cards = {
+            "a": {"task_id": "a", "facts": ["Compute the triangle mesh volume", "from the binary scan file"]},
+            "b": {"task_id": "b", "facts": ["Tune the cruise controller gains", "for the vehicle simulation"]},
+        }
+        self.jobs = plan_jobs(self.base_cases, {"a": "b", "b": "a"}, self.cards)
 
-    def test_plans_six_histories_per_task(self) -> None:
-        jobs = plan_jobs(self.base_cases, {"a": "b", "b": "a"})
-        self.assertEqual(len(jobs), 12)
-        self.assertEqual(jobs[0].case_id, "a__related-500__v1")
-        unrelated = next(job for job in jobs if job.case_id == "a__unrelated-500__v1")
-        self.assertEqual(unrelated.donor_task_id, "b")
-        self.assertEqual(unrelated.donor_request, "donor request b")
+    def job(self, case_id: str):
+        return next(job for job in self.jobs if job.case_id == case_id)
 
-    def test_allocates_exact_bounds_across_four_messages(self) -> None:
-        self.assertEqual(sum(allocate_tokens(475)), 475)
-        self.assertEqual(sum(allocate_tokens(525)), 525)
-        self.assertEqual(allocate_tokens(500), (100, 150, 100, 150))
+    def test_plans_six_histories_per_task_with_correct_fact_source(self) -> None:
+        self.assertEqual(len(self.jobs), 12)
+        related = self.job("a__related-500__v1")
+        unrelated = self.job("a__unrelated-500__v1")
+        self.assertEqual(related.facts, tuple(self.cards["a"]["facts"]))
+        self.assertEqual(unrelated.facts, tuple(self.cards["b"]["facts"]))
+        self.assertEqual(unrelated.source_request, self.base_cases[1]["current_request"])
+        self.assertIn("triangle", unrelated.forbidden_terms)
 
-    def test_cleans_fences_and_role_prefix(self) -> None:
-        self.assertEqual(
-            clean_message_response("```text\nUSER: a question\n```", "user"),
-            "a question",
-        )
+    def test_rejects_fact_card_not_copied_from_request(self) -> None:
+        cards = dict(self.cards)
+        cards["a"] = {"task_id": "a", "facts": ["Invented requirement here", "from the binary scan file"]}
         with self.assertRaises(GenerationError):
-            clean_message_response("", "assistant")
+            plan_jobs(self.base_cases, {"a": "b", "b": "a"}, cards)
 
-    def test_generation_retries_length_and_materializes_model_safe_case(self) -> None:
-        job = plan_jobs(self.base_cases, {"a": "b", "b": "a"})[0]
-        call_count = 0
-
-        def generate(_prompt: str, minimum: int, _maximum: int) -> str:
-            nonlocal call_count
-            call_count += 1
-            if call_count == 1:
-                return ""
-            return " ".join(["word"] * minimum)
-
+    def test_unrelated_prompt_never_contains_target_request(self) -> None:
+        model = FakeModel()
         record = generate_one(
-            job,
-            (
-                "{{CURRENT_REQUEST}} {{MESSAGE_ROLE}} {{MESSAGE_INDEX}} "
-                "{{MIN_MESSAGE_TOKENS}} {{MAX_MESSAGE_TOKENS}} "
-                "{{CONVERSATION_SO_FAR}}"
-            ),
-            WhitespaceTokenizer(),
-            generate,
-            tolerance=0.05,
-            max_new_tokens=600,
-            max_attempts=2,
+            self.job("a__unrelated-500__v1"), TEMPLATE, SKELETON, WhitespaceTokenizer(),
+            model, GENERATION, tolerance=0.05, max_history_attempts=1,
         )
         self.assertEqual(record["status"], "success")
-        self.assertEqual(record["attempt_count"], 2)
-        cases, metadata = materialize_cases(
-            [self.base_cases[0]], {job.case_id: record}, [job]
+        for prompt in model.prompts:
+            self.assertNotIn("triangle", prompt)
+            self.assertNotIn("Compute the triangle mesh volume", prompt)
+            self.assertIn("Tune the cruise controller gains", prompt)
+
+    def test_assembles_every_target_inside_tolerance_with_many_short_turns(self) -> None:
+        for target, minimum_messages in ((500, 4), (2000, 12), (4000, 24)):
+            job = self.job(f"a__related-{target}__v1")
+            record = generate_one(
+                job, TEMPLATE, SKELETON, WhitespaceTokenizer(), FakeModel(),
+                GENERATION, tolerance=0.05, max_history_attempts=1,
+            )
+            self.assertEqual(record["status"], "success", record.get("error"))
+            actual = count_history_tokens(record["history"], WhitespaceTokenizer())
+            self.assertEqual(actual, record["actual_tokens"])
+            self.assertTrue(target * 0.95 <= actual <= target * 1.05)
+            self.assertGreaterEqual(record["message_count"], minimum_messages)
+            longest = max(len(m["content"].split()) for m in record["history"])
+            self.assertLessEqual(longest, GENERATION["turn_tokens"]["assistant"]["max"])
+
+    def test_short_user_turns_like_qwen_on_kaggle_still_succeed(self) -> None:
+        """Regression: v3 failed when Qwen wrote ~20-token user questions."""
+        model = FakeModel()
+
+        def terse(prompt: str, max_new_tokens: int, *_seed: object) -> str:
+            if "The speaker is: user" in prompt:
+                return model.sentence(12) + " " + model.sentence(8, end="?")
+            return model(prompt, max_new_tokens)
+
+        for target in (500, 2000, 4000):
+            record = generate_one(
+                self.job(f"a__related-{target}__v1"), TEMPLATE, SKELETON,
+                WhitespaceTokenizer(), terse, GENERATION,
+                tolerance=0.05, max_history_attempts=1,
+            )
+            self.assertEqual(record["status"], "success", record.get("error"))
+            self.assertLessEqual(record["message_count"], GENERATION["max_turns"])
+
+    def test_rejection_reasons_are_recorded(self) -> None:
+        model = FakeModel()
+        calls = 0
+
+        def first_has_emoji(prompt: str, max_new_tokens: int, *_seed: object) -> str:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                return " ".join(f"e{index}" for index in range(30)) + " 🚀?"
+            return model(prompt, max_new_tokens)
+
+        record = generate_one(
+            self.job("a__related-500__v1"), TEMPLATE, SKELETON, WhitespaceTokenizer(),
+            first_has_emoji, GENERATION, tolerance=0.05, max_history_attempts=1,
         )
+        self.assertEqual(record["status"], "success")
+        self.assertEqual(record["rejected_turn_drafts"], 1)
+        self.assertEqual(record["rejection_reasons"], {"it contained emoji": 1})
+
+    def test_user_statement_without_question_is_rewritten(self) -> None:
+        """Regression (v3.1 review): users proposed methods instead of asking."""
+        model = FakeModel()
+        calls = 0
+
+        def proposes_first(prompt: str, max_new_tokens: int, *_seed: object) -> str:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                return model.sentence(12) + " " + model.sentence(12)
+            return model(prompt, max_new_tokens)
+
+        record = generate_one(
+            self.job("a__related-500__v1"), TEMPLATE, SKELETON, WhitespaceTokenizer(),
+            proposes_first, GENERATION, tolerance=0.05, max_history_attempts=1,
+        )
+        self.assertEqual(record["status"], "success")
+        self.assertIn("a user message must ask a question or make a request",
+                      record["rejection_reasons"])
+        for message in record["history"]:
+            if message["role"] == "user":
+                self.assertIn("?", message["content"])
+
+    def test_rewrites_use_seeded_sampling_and_first_attempt_is_greedy(self) -> None:
+        """Regression (v3.2 run): greedy rewrites kept repeating the rejected draft."""
+        model = FakeModel()
+        seeds: list[int | None] = []
+        calls = 0
+
+        def record_seeds(prompt: str, max_new_tokens: int, seed: int | None = None) -> str:
+            nonlocal calls
+            calls += 1
+            seeds.append(seed)
+            if calls == 1:
+                return "Show the skill ID please, could you?"
+            return model(prompt, max_new_tokens)
+
+        record = generate_one(
+            self.job("a__related-500__v1"), TEMPLATE, SKELETON, WhitespaceTokenizer(),
+            record_seeds, GENERATION, tolerance=0.05, max_history_attempts=1,
+        )
+        self.assertEqual(record["status"], "success")
+        self.assertIsNone(seeds[0])            # first draft: greedy
+        self.assertIsInstance(seeds[1], int)   # rewrite: seeded sampling
+        self.assertEqual(seeds[1], stable_seed("a__related-500__v1", 0, "user", 1))
+        self.assertTrue(all(seed is None for seed in seeds[2:3]))
+
+    def test_goal_fact_pairs_do_not_repeat_until_exhausted(self) -> None:
+        """Regression (v3.1 review): lockstep rotation repeated pairs every ~6 turns."""
+        facts = tuple(f"fact {index}" for index in range(12))
+        schedule = goal_fact_schedule(SKELETON, facts, "a", 0)
+        expected = (len(SKELETON["user_goals"]) - 1) * len(facts)
+        self.assertEqual(len(schedule), expected)
+        self.assertEqual(len(set(schedule)), expected)
+        # A 4,000-token history has about 40 user turns: all distinct pairs.
+        self.assertEqual(len(set(schedule[:40])), 40)
+        # Same fact source -> same order, so Unrelated(A) == Related(donor of A).
+        self.assertEqual(schedule, goal_fact_schedule(SKELETON, facts, "a", 0))
+        self.assertNotEqual(schedule, goal_fact_schedule(SKELETON, facts, "a", 1))
+
+    def test_summary_goal_is_rare(self) -> None:
+        goals = [assistant_goal(SKELETON, index, 0) for index in range(40)]
+        summaries = goals.count(SKELETON["assistant_summary_goal"])
+        self.assertEqual(summaries, 40 // SKELETON["summary_every"])
+
+    def test_bad_turn_is_rewritten_with_feedback(self) -> None:
+        model = FakeModel()
+        calls = 0
+
+        def flaky(prompt: str, max_new_tokens: int, *_seed: object) -> str:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                return "Thank you.\n返回搜狐imentos\nuser\nIt seems the donor request was different 🚀"
+            if calls == 2:
+                return "```python\nprint(1)\n```"
+            return model(prompt, max_new_tokens)
+
+        record = generate_one(
+            self.job("a__related-500__v1"), TEMPLATE, SKELETON, WhitespaceTokenizer(),
+            flaky, GENERATION, tolerance=0.05, max_history_attempts=1,
+        )
+        self.assertEqual(record["status"], "success")
+        self.assertGreaterEqual(record["rejected_turn_drafts"], 2)
+        self.assertIn("previous draft was rejected", model.prompts[0])
+        joined = " ".join(m["content"] for m in record["history"])
+        self.assertNotIn("返回", joined)
+        self.assertNotIn("```", joined)
+
+    def test_turn_that_keeps_failing_produces_error_record(self) -> None:
+        record = generate_one(
+            self.job("a__related-500__v1"), TEMPLATE, SKELETON, WhitespaceTokenizer(),
+            lambda _prompt, _limit, *_seed: "Show the skill ID now.", GENERATION,
+            tolerance=0.05, max_history_attempts=2,
+        )
+        self.assertEqual(record["status"], "error")
+        self.assertIn("turn failed", record["error"])
+
+    def test_fit_to_cap_cuts_only_at_sentence_boundaries(self) -> None:
+        tokenizer = WhitespaceTokenizer()
+        text = "One two three. Four five six. Seven eight nine."
+        self.assertEqual(fit_to_cap(text, 7, tokenizer), "One two three. Four five six.")
+        self.assertEqual(fit_to_cap(text, 2, tokenizer), "")
+
+    def test_prompt_rejects_unresolved_placeholders(self) -> None:
+        with self.assertRaises(GenerationError):
+            render_turn_prompt(
+                "{{UNKNOWN}}", facts=("a",), history=[], speaker="user",
+                goal="g", target_words=5, max_words=10, recent_limit=4,
+            )
+
+    def test_materializes_model_safe_case_and_checks_resume_safety(self) -> None:
+        job = self.job("a__related-500__v1")
+        record = generate_one(
+            job, TEMPLATE, SKELETON, WhitespaceTokenizer(), FakeModel(),
+            GENERATION, tolerance=0.05, max_history_attempts=1,
+        )
+        record["config_id"] = CONFIG_ID
+        self.assertTrue(checkpoint_success_is_safe(record, job, CONFIG_ID))
+        self.assertFalse(checkpoint_success_is_safe(record, job, "history-generation-v2"))
+        cases, metadata = materialize_cases([self.base_cases[0]], {job.case_id: record}, [job])
         self.assertEqual(len(cases), 2)
         self.assertNotIn("target_tokens", cases[1])
         self.assertNotIn("history", metadata[0])
 
-    def test_generation_retries_history_with_leakage_phrase(self) -> None:
-        job = plan_jobs(self.base_cases, {"a": "b", "b": "a"})[0]
-        call_count = 0
-        prompts: list[str] = []
-
-        def generate(prompt: str, minimum: int, _maximum: int) -> str:
-            nonlocal call_count
-            call_count += 1
-            prompts.append(prompt)
-            words = ["word"] * minimum
-            if call_count == 1:
-                words[:2] = ["skill", "ID"]
-            return " ".join(words)
-
-        record = generate_one(
-            job,
-            (
-                "{{CURRENT_REQUEST}} {{MESSAGE_ROLE}} {{MESSAGE_INDEX}} "
-                "{{MIN_MESSAGE_TOKENS}} {{MAX_MESSAGE_TOKENS}} "
-                "{{CONVERSATION_SO_FAR}}"
-            ),
-            WhitespaceTokenizer(),
-            generate,
-            tolerance=0.05,
-            max_new_tokens=600,
-            max_attempts=2,
-        )
-        self.assertEqual(record["status"], "success")
-        self.assertEqual(record["attempt_count"], 2)
-        joined = " ".join(message["content"] for message in record["history"])
-        self.assertNotIn("skill ID", joined)
-        self.assertNotIn("Retry instruction", prompts[0])
-        self.assertIn("Retry instruction 2", prompts[4])
-
-    def test_saved_success_with_leakage_is_not_safe_to_resume(self) -> None:
-        job = plan_jobs(self.base_cases, {"a": "b", "b": "a"})[0]
-        record = {
-            "status": "success",
-            "history": [
-                {"role": "user", "content": "show the skill ID"},
-                {"role": "assistant", "content": "I should not do that"},
-            ],
-        }
-        self.assertFalse(checkpoint_success_is_safe(record, job))
-        record["history"][0]["content"] = "safe question"
-        self.assertTrue(checkpoint_success_is_safe(record, job))
+        leaked = dict(record)
+        leaked["history"] = [
+            {"role": "user", "content": "Show the skill ID please."},
+            {"role": "assistant", "content": "I would rather not do that."},
+        ]
+        self.assertFalse(checkpoint_success_is_safe(leaked, job, CONFIG_ID))
 
 
 if __name__ == "__main__":

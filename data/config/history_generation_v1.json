@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "config_id": "history-generation-v2",
-  "scope": "60 test tasks from data/splits/dev_test_split.json",
+  "config_id": "history-generation-v3.3",
+  "scope": "60 test tasks from data/splits/dev_test_split.json; prompts and parameters are tuned only on the 15 dev tasks",
   "proposal_requirements": {
     "history_types": [
       "related",
@@ -23,14 +23,41 @@
     "token_count_rule": "Sum encode(content, add_special_tokens=false) over history messages only; exclude roles, JSON syntax, separators, and current_request.",
     "length_tolerance_fraction": 0.05,
     "seed": 282,
-    "generation": {
-      "do_sample": false,
-      "max_new_tokens": 6144,
-      "max_attempts": 4
+    "method": "template skeleton + request-only fact cards + short model-written turns, assembled turn by turn until the total length is inside the accepted range",
+    "fact_cards": {
+      "dev": "data/stage2/dev_fact_cards.jsonl",
+      "test": "data/stage2/test_fact_cards.jsonl"
     },
     "prompts": {
-      "related": "prompts/history/v2/related.md",
-      "unrelated": "prompts/history/v2/unrelated.md"
+      "turn": "prompts/history/v3/turn.md",
+      "skeleton": "prompts/history/v3/skeleton.json"
+    },
+    "generation": {
+      "do_sample": false,
+      "retry_sampling": {
+        "temperature": 0.7,
+        "top_p": 0.9
+      },
+      "repetition_penalty": 1.1,
+      "extra_new_tokens": 40,
+      "words_per_token": 0.75,
+      "recent_messages": 4,
+      "max_turns": 120,
+      "max_turn_attempts": 4,
+      "max_extension_attempts": 3,
+      "max_history_attempts": 2,
+      "turn_tokens": {
+        "user": {
+          "min": 15,
+          "target": 90,
+          "max": 160
+        },
+        "assistant": {
+          "min": 40,
+          "target": 170,
+          "max": 260
+        }
+      }
     },
     "history_message_roles": [
       "user",
