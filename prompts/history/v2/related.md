@@ -31,5 +31,7 @@ Requirements:
   results were observed.
 - Do not mention benchmarks, routing, retrieval, ground truth, labels, skill
   IDs, skill names, or which tool should be selected.
+- Do not repeat forbidden answer-management terms even to say that they are
+  irrelevant, unavailable, hidden, or should not be discussed.
 - Do not reproduce the supplied current request.
 - Finish the message naturally within the requested token interval.

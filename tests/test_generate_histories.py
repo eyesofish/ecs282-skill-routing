@@ -106,10 +106,12 @@ class GenerateHistoriesTest(unittest.TestCase):
     def test_generation_retries_history_with_leakage_phrase(self) -> None:
         job = plan_jobs(self.base_cases, {"a": "b", "b": "a"})[0]
         call_count = 0
+        prompts: list[str] = []
 
-        def generate(_prompt: str, minimum: int, _maximum: int) -> str:
+        def generate(prompt: str, minimum: int, _maximum: int) -> str:
             nonlocal call_count
             call_count += 1
+            prompts.append(prompt)
             words = ["word"] * minimum
             if call_count == 1:
                 words[:2] = ["skill", "ID"]
@@ -132,6 +134,8 @@ class GenerateHistoriesTest(unittest.TestCase):
         self.assertEqual(record["attempt_count"], 2)
         joined = " ".join(message["content"] for message in record["history"])
         self.assertNotIn("skill ID", joined)
+        self.assertNotIn("Retry instruction", prompts[0])
+        self.assertIn("Retry instruction 2", prompts[4])
 
     def test_saved_success_with_leakage_is_not_safe_to_resume(self) -> None:
         job = plan_jobs(self.base_cases, {"a": "b", "b": "a"})[0]

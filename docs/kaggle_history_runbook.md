@@ -39,7 +39,9 @@ leakage_flags: 0
 The generator applies the same leakage rules before accepting a checkpoint
 record. If a model response mentions answer-management terms such as `skill ID`
 or `ground truth`, that whole history is rejected and retried automatically.
-The final verifier repeats this check independently.
+Because generation is deterministic, every retry adds a numbered revision
+instruction so it does not reproduce the rejected draft verbatim. The final
+verifier repeats the leakage check independently.
 
 Then manually inspect at least one Related and one Unrelated history at every
 length. Check that Related stays in the target domain, Unrelated stays on the

@@ -238,6 +238,14 @@ def generate_one(
                     maximums[index],
                     history,
                 )
+                if attempt > 1:
+                    prompt += (
+                        f"\n\nRetry instruction {attempt}: A previous deterministic "
+                        "draft failed an automated content or length check. Use "
+                        "substantially different wording. Never write the exact "
+                        "phrases 'skill ID' or 'ground truth', including when "
+                        "explaining that they should not be discussed."
+                    )
                 response = generate_text(prompt, minimums[index], maximums[index])
                 history.append(
                     {"role": role, "content": clean_message_response(response, role)}

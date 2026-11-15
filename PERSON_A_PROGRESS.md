@@ -314,6 +314,7 @@ above are implementation details that still require confirmation.
 | 2026-11-14 | Replaced fragile whole-history JSON generation after dev pilot failure | Prompt v2 generates four plain-text messages with per-message min/max token bounds; v1 retained only for audit |
 | 2026-11-14 | Aligned the GPU pilot with the proposal | Related prompt tightened to the same underlying task; per-history latency/GPU memory telemetry added for the required 30-request dev pilot |
 | 2026-11-14 | Moved leakage rejection into the generation retry loop after the first successful-length pilot exposed one forbidden `skill ID` phrase | All 32 local tests pass; corrected GPU pilot pending |
+| 2026-11-14 | Added attempt-specific prompt variation for deterministic retries | Prevents a rejected greedy-generation draft from being reproduced verbatim; covered by retry test |
 
 ## Update Rules
 
