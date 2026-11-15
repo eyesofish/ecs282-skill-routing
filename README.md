@@ -64,6 +64,7 @@ go run ./cmd/runner --input examples/cases.dev.jsonl --output-dir runs/my-error-
 - [当前功能规格](specs/001-mock-experiment-runner/spec.md)
 - [任务清单](specs/001-mock-experiment-runner/tasks.md)
 - [当前验收结果](specs/001-mock-experiment-runner/validation-current.md)
+- [Linux / Windows CI 检查与本地重现](.github/README.md)
 - [完整运行与验收步骤](specs/001-mock-experiment-runner/quickstart.md)
 - [给 Fan / Serena 的交接说明](docs/C_HANDOFF.md)
 - [样例来源](examples/README.md)

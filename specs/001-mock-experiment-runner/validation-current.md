@@ -215,7 +215,7 @@ A 的当前案例可读，但预测格式与 C mock 不同，详见 [交接差�
 - 在仓库外目录运行该干净构建，正常 3/0 退出 0、第二条故障 2/1 退出 1、参数错误退出 2、坏输入和旧目录退出 1；输入/旧文件不变。A 的 5 条案例完成 mock。正式摘要记录上述完整 revision，`code_dirty=false`。
 - README / quickstart / C_HANDOFF 的正常、故障和 go run 命令已实际运行；预期故障命令的退出 1 单独核对，未将其误记为验收失败。
 - 记录在同一证据目录的 `clean-final-tests.jsonl` 与 `smoke-clean/smoke-results.json`。之后交接文档提交不改变上述被测 Go 源码、Schema 或 go.mod/go.sum。
-- 本轮为本地验收，不声称已有 GitHub Actions 通过。工作区另外出现的未跟踪 `.github/` 配置保留原状，未纳入本次实现提交。
+- 初次提交时只完成本地验收，未包含工作区中的 `.github/` 配置；后续用户确认该配置已完成本地与语法检查，并要求补入同一个实现 PR，见下节。
 
 
 ## T016：实现 PR 与交接
@@ -224,3 +224,9 @@ A 的当前案例可读，但预测格式与 C mock 不同，详见 [交接差�
 - [Issue #2 交接消息](https://github.com/eyesofish/ecs282-skill-routing/issues/2#issuecomment-6886778753) 已发出并读回核对：确认收到 Fan 的 5 条案例，列出预测格式差异；请 Serena 提供 BM25 函数、依赖与调用例子，C 负责适配。
 - 早期文档草稿 PR #3 已由 #4 接替并关闭；长期分工 Issue #2 保持开启。
 - T001～T016 全部打勾代表本轮模拟实现、验收及交接完成，不代表团队 review 已完成，也不代表真实检索或整个 C 模块完成。
+
+## CI 配置补入 PR #4
+
+用户已确认本地检查与 CI 配置语法检查通过。本次将 `.github/workflows/go-ci.yml`、`.github/scripts/smoke-runner.ps1` 和说明一并补入实现 PR #4；未修改业务实现或共享接口。
+矩阵为 Ubuntu + Go 1.22.x、Windows + Go stable，执行格式、依赖、测试、vet、编译以及编译程序的成功/故障冒烟检查。已通过 GitHub API 确认 checkout@v7 和 setup-go@v7 标签可用。
+配置提交前尚未在 GitHub Actions 实际运行；远端结果以本页后续记录及 PR Checks 为准。本地检查通过不能代替远端结果。
