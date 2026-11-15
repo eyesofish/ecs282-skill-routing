@@ -4,7 +4,7 @@
 **功能目录**：`001-mock-experiment-runner`
 **日期**：2026-11-14
 **依据**：[spec.md](spec.md)
-**状态**：T001～T015 已完成，输入、编排、输出和 CLI 验收通过；发布交接记录见 tasks。
+**状态**：T001～T016 已完成，输入、编排、输出和 CLI 验收通过；PR #4 待同学 review，交接记录见 tasks。
 
 ## Summary
 
@@ -119,7 +119,7 @@ specs/001-mock-experiment-runner/
 - 输入层已执行共享 Schema；普通扩展保存在完整快照里，未知值不进入业务查询。
 - 已实现精确字段投影、重复对象键检查、非空白与跨案例规则。Case 的已知字段为私有状态，提供只读访问方法；History 和 MarshalJSON 返回副本。
 - 输入相关逻辑已从 runner.go 移到 cases.go；Retriever 边界与 mock 未改变。
-- [tasks.md](tasks.md) 的 T001～T015 已完成；T016 跟踪 PR 与 Issue 交接。38 个顶层测试、170 个子测试通过，含零调用预检、大小边界和取消；空白检索错误有兜底说明。
+- [tasks.md](tasks.md) 的 T001～T016 已完成；PR #4 和 Issue #2 已同步，等待同学 review 后再合并。38 个顶层测试、170 个子测试通过，含零调用预检、大小边界和取消；空白检索错误有兜底说明。
 - 2026-11-13 的 validation.md 保留；本次实际 Red/Green 证据写入 [validation-current.md](validation-current.md)。
 
 ## Constitution Check

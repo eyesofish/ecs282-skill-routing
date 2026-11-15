@@ -1,6 +1,6 @@
 # C 模拟运行器交接
 
-本轮程序和验收已完成；实现分支是 `feature/query-rewriting`，PR 与交接消息登记在 [Issue #2](https://github.com/eyesofish/ecs282-skill-routing/issues/2)。至少一位同学 review 后再合入 main。早期文档 PR #3 不包含 Go 实现。
+本轮 T001～T016 已完成；实现分支是 `feature/query-rewriting`，[PR #4](https://github.com/eyesofish/ecs282-skill-routing/pull/4) 和 [Issue #2 交接消息](https://github.com/eyesofish/ecs282-skill-routing/issues/2#issuecomment-6886778753) 已发布。已请求 Fan、Serena review，至少一位通过后再合入 main。旧文档 PR #3 已由本 PR 接替并关闭。
 
 ## 现在能做什么
 

@@ -1,6 +1,6 @@
 # 本轮验证记录：本地模拟实验运行器
 
-**最新状态**：T001～T015 已完成，38 个顶层测试、170 个子测试通过；T016 发布交接正在进行。最新完整验收见本页末尾。下面保留实际执行历史，不把早期状态当成当前结果。
+**最新状态**：T001～T016 已完成，38 个顶层测试、170 个子测试通过；[PR #4](https://github.com/eyesofish/ecs282-skill-routing/pull/4) 与 [Issue 交接](https://github.com/eyesofish/ecs282-skill-routing/issues/2#issuecomment-6886778753) 已发布，尚未合并。最新完整验收见本页末尾。下面保留实际执行历史，不把早期状态当成当前结果。
 
 ## T001：旧测试基线
 
@@ -216,3 +216,11 @@ A 的当前案例可读，但预测格式与 C mock 不同，详见 [交接差�
 - README / quickstart / C_HANDOFF 的正常、故障和 go run 命令已实际运行；预期故障命令的退出 1 单独核对，未将其误记为验收失败。
 - 记录在同一证据目录的 `clean-final-tests.jsonl` 与 `smoke-clean/smoke-results.json`。之后交接文档提交不改变上述被测 Go 源码、Schema 或 go.mod/go.sum。
 - 本轮为本地验收，不声称已有 GitHub Actions 通过。工作区另外出现的未跟踪 `.github/` 配置保留原状，未纳入本次实现提交。
+
+
+## T016：实现 PR 与交接
+
+- [实现 PR #4](https://github.com/eyesofish/ecs282-skill-routing/pull/4) 已发布到 main 的待审 PR，当前不合并；已请求 Fan-1988 与 serena-0 review。
+- [Issue #2 交接消息](https://github.com/eyesofish/ecs282-skill-routing/issues/2#issuecomment-6886778753) 已发出并读回核对：确认收到 Fan 的 5 条案例，列出预测格式差异；请 Serena 提供 BM25 函数、依赖与调用例子，C 负责适配。
+- 早期文档草稿 PR #3 已由 #4 接替并关闭；长期分工 Issue #2 保持开启。
+- T001～T016 全部打勾代表本轮模拟实现、验收及交接完成，不代表团队 review 已完成，也不代表真实检索或整个 C 模块完成。

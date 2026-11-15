@@ -1,6 +1,6 @@
 # Tasks：C 的本地模拟实验运行器
 
-**日期**：2026-11-14。**状态**：T001～T015 已完成，程序通过本轮验收；T016 的 PR 与 Issue 交接正在进行。
+**日期**：2026-11-14。**状态**：T001～T016 已完成；[实现 PR #4](https://github.com/eyesofish/ecs282-skill-routing/pull/4) 已提交，[Issue #2 已交接](https://github.com/eyesofish/ecs282-skill-routing/issues/2#issuecomment-6886778753)。等待至少一位同学 review 后再合入 main。
 
 **依据**：[spec.md](spec.md)、[plan.md](plan.md)、[data-model.md](data-model.md)、[research.md](research.md)、[案例合同](contracts/cases.md)、[CLI 合同](contracts/cli.md)、[开发规则](../../.specify/memory/constitution.md)。
 
@@ -92,7 +92,7 @@ T008 必须覆盖的字段约束（引自 data-model.md；结构规则执行共�
 
 - [x] T014 对本轮改动执行 gofmt 检查、`go test ./...`、`go vet ./...`、`go build -o bin/runner.exe ./cmd/runner`，运行 `specs/001-mock-experiment-runner/quickstart.md` 的成功和第二条失败演示；依赖已下载后检查演示无需外部服务。依赖 T013。把命令、真实结果、代码版本与 SC-001～SC-009 覆盖位置写进 `specs/001-mock-experiment-runner/validation-current.md`；用编译后的 exe 核对精确退出码，不能拿 go run 的包装退出码代替。验收：全部检查通过，未测项目明确列出，不覆盖历史 validation.md。
 - [x] T015 根据已完成实现更新 `README.md`、`docs/LOCAL_DEVELOPMENT.md`、`specs/001-mock-experiment-runner/quickstart.md` 与该目录 `contracts/cases.md` 的实现状态；核对 `docs/C_HANDOFF.md` 的操作步骤。依赖 T014。验收：在 C 实现分支按文档可运行，路径和命令正确，说明这是 mock、不评分；文档检查和演示足够，不额外造 UT。只有本轮全部验证通过后才更新 spec/plan 的实现状态。
-- [ ] T016 按 `docs/C_HANDOFF.md` 准备 C 的实现 PR，明确包含哪些任务、运行命令、验证结果、限制，并在 GitHub Issue #2 更新实际进度及下一次对接事项。依赖 T015。验收：PR 链接和提交版本可访问，A 知道交案例给谁、B 知道交检索函数和示例给谁；不把演示排名交给 A 算正式指标，不把本功能完成写成整个 C 完成。按 `docs/DEVELOPMENT_WORKFLOW.md` 等至少一位同学 review 后再合入 main；不等待 A/B 全部模块开发完才发起交接。
+- [x] T016 按 `docs/C_HANDOFF.md` 准备 C 的实现 PR，明确包含哪些任务、运行命令、验证结果、限制，并在 GitHub Issue #2 更新实际进度及下一次对接事项。依赖 T015。验收：PR 链接和提交版本可访问，A 知道交案例给谁、B 知道交检索函数和示例给谁；不把演示排名交给 A 算正式指标，不把本功能完成写成整个 C 完成。按 `docs/DEVELOPMENT_WORKFLOW.md` 等至少一位同学 review 后再合入 main；不等待 A/B 全部模块开发完才发起交接。
 
 ## 依赖与并行
 
