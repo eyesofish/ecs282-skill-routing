@@ -111,8 +111,11 @@ Full per-call timing/token audit and environments:
 - `.cache/hybrid-toy-benchmark.json`
 - `.cache/e5-toy-build.json`
 
-## Reproduce offline
+## Optional small-fixture smoke run with the current CLI
 
+These commands exercise the current implementation on the old toy fixture;
+they do not reproduce the historical numbers exactly after implementation
+changes. For current full-data reproduction use [retrieval-usage.md](retrieval-usage.md).
 Run from the repository root. The wrapper requires project `.venv` Python,
 forces local project cache/temp locations and offline Hugging Face operation.
 
@@ -124,21 +127,23 @@ export SKILL_E5_REVISION=d128750597153bb5987e10b1c3493a34e5a4502a
 
 .venv/bin/python -B -m scripts.project_python -m skill_retrieval.cli build-cache \
   --data tests/fixtures/skills.json --model-dir "$SKILL_E5_MODEL_DIR" \
-  --revision "$SKILL_E5_REVISION" --batch-size 2 --cache .cache/e5-toy-only --rebuild-cache \
+  --revision "$SKILL_E5_REVISION" --batch-size 2 --threads 2 --cache .cache/e5-toy-only --rebuild-cache \
   --output .cache/e5-toy-build.json
 
 .venv/bin/python -B -m scripts.project_python -m scripts.benchmark \
   --data tests/fixtures/skills.json --queries tests/fixtures/queries.json \
   --model-dir "$SKILL_E5_MODEL_DIR" --revision "$SKILL_E5_REVISION" \
-  --batch-size 2 --cache .cache/e5-toy-only --method rrf \
+  --batch-size 2 --threads 2 --cache .cache/e5-toy-only --method rrf \
   --warmup 2 --repeats 20 --output .cache/hybrid-toy-benchmark.json
 ```
 
 Repeat the last command sequentially with `bm25` and `e5` and distinct output
 files. Without the two `SKILL_E5_*` variables, the 7 real-model tests skip
-explicitly; the 19 tests using test doubles remain available without models.
+explicitly. The historical baseline had 19 model-free tests; the current suite
+has 25 model-free tests plus those 7 integration tests (32 total).
 
-Still pending: real dataset format/field mapping, full 79,141-row cache build,
-memory/latency under that workload, label-based retrieval evaluation, and
-Person A/C integration against their actual interfaces. No real-data
-compatibility or full-corpus cache completeness is claimed.
+At this historical baseline those checks were pending. The later
+[full-corpus report](person-b-full-results.md) records the completed data,
+cache and dev evaluation work. Current remaining A/C dependencies are listed
+in [B_HANDOFF.md](B_HANDOFF.md); this old small-fixture report is not the
+current completion checklist.

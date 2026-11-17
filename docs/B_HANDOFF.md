@@ -1,5 +1,8 @@
 # Person B retrieval handoff
 
+For directory ownership and reading order, start with [PROJECT_GUIDE.md](PROJECT_GUIDE.md).
+Resource preparation commands are maintained in [retrieval-usage.md](retrieval-usage.md).
+
 ## Versions and scope
 
 A snapshot: `sijia/dataset` at `5b8d18727e4a0f7bd909c9c8f086f26305a8467b`.
@@ -168,8 +171,9 @@ cases and history-generation scripts/reviews, but no fixed official
 history-based and rewritten-query comparisons depend on A/C artifacts. B has
 not generated formal histories, fabricated rewrites or called paid APIs.
 
-Actual full-data results, passed checks and local commits are recorded in
-`person-b-full-results.md` and `../reports/person_b/` after execution.
+Actual full-data results and passed checks are recorded in
+[person-b-full-results.md](person-b-full-results.md) and
+[reports/person_b/](../reports/person_b/).
 
 ## Completed validation and local commits
 
@@ -188,10 +192,10 @@ Local implementation history:
 - `267d818`: full-data adapter/cache/ID alignment and reuse, C-facing Python
   function and A's dev prediction/scoring integration; 25 unit tests and
   full-pool Stage1 BM25 validated before committing.
-- The report delivery commit containing this handoff: completed full matrix,
+- `083e5c8`: the full-data report delivery; completed full matrix,
   32 passing tests, fresh-process reuse, full-pool dev latency/metrics and a
-  final API error-classification correction. Resolve its hash with
-  `git log -1 --format='%h %s' -- docs/B_HANDOFF.md`.
+  final API error-classification correction. Subsequent documentation-only
+  changes do not replace this measured implementation record.
 
 No model, dependency, raw candidate/case/gold file, vector matrix, key or
 temporary prediction is committed. `.specify/` and `.agents/` were left intact.

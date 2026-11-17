@@ -1,20 +1,22 @@
-# Installation, local cache, retrieval and measurement
+# Prepare and run Person B retrieval
 
-See [the provisional contract](skill-retrieval.md) first. All examples run from
-`/Users/serena/Documents/282`. They are commands for a future approved setup,
-not a record of installations or downloads already performed. The actual
-approved local setup and small-data results are recorded separately in
-[the real-model validation report](retrieval-validation.md).
+This is the current operating guide for `feat/skill-retrieval`. For directory
+ownership see [the project guide](PROJECT_GUIDE.md); for C's Python interface
+see [B_HANDOFF.md](B_HANDOFF.md); for semantics see [the retrieval contract](skill-retrieval.md).
+Actual full-data measurements are in [the full results report](person-b-full-results.md).
+Commands below run from `/Users/serena/Documents/282`. Downloads are setup
+steps, not actions performed just by reading this guide.
 
-## Installation (requires permission before running)
+## 1. Prepare a project-local environment
 
-Use Python 3.10+ for a new environment. Current dependency-free-of-download
-tests also run under the existing Python 3.9 with its preinstalled NumPy.
+Use Python 3.10+ for a new environment. The recorded run used an existing
+Python 3.9.6 environment. Requirements are bounded ranges, not a lockfile;
+the recorded resolved versions are in the full results report.
 
 ```sh
 cd /Users/serena/Documents/282
 git check-ignore -v .venv/ .models/ .cache/
-mkdir -p .cache/tmp .cache/pip .cache/pycache
+mkdir -p .cache/tmp .cache/pip .cache/pycache .cache/huggingface .models
 export TMPDIR="$PWD/.cache/tmp"
 export PIP_CACHE_DIR="$PWD/.cache/pip"
 export PIP_CONFIG_FILE=/dev/null
@@ -23,161 +25,170 @@ export XDG_CACHE_HOME="$PWD/.cache/xdg"
 export HF_HOME="$PWD/.cache/huggingface"
 export TORCH_HOME="$PWD/.cache/torch"
 python3 -m venv .venv
-.venv/bin/python -m pip install --cache-dir .cache/pip -r requirements.txt
+.venv/bin/python -m pip install -r requirements.txt
 ```
 
-Dependencies are NumPy (matrix operations/memmap), PyTorch (model inference),
-Transformers and SentencePiece (E5/tokenization). Packages go in `.venv/`, pip
-downloads in `.cache/pip/`. Allow roughly 1–3 GB combined, varying by platform
-and selected wheels; CUDA variants may be substantially larger. Requirements
-are bounded ranges, not a verified lockfile. A real-model run must record the
-resolved versions (the benchmark does this).
+Packages stay in `.venv/`; downloads and temporary files stay in `.cache/`.
+The validated local setup including raw data and vectors occupied about 2.96 GB.
+Platform-dependent wheels can differ; retain the agreed 5 GB limit for this workspace.
 
-Before downloading, choose an immutable commit from the
-[E5 model repository](https://huggingface.co/intfloat/multilingual-e5-base).
-Record that exact 40-character SHA. Download only a Transformers PyTorch
-snapshot, excluding ONNX/OpenVINO and duplicate weight formats. Expect about
-1.1–1.3 GB for one float32 weight set plus tokenizer/config; this is an
-estimate, not a measured download. Example, after approval and replacing SHA:
+## 2. Obtain the pinned E5 model
+
+The recorded revision is `d128750597153bb5987e10b1c3493a34e5a4502a`, not a
+moving `main` alias. Save metadata for that exact revision, then use the
+repository downloader. It selects the six required files, including one
+safetensors weight set, and verifies their sizes and available LFS SHA-256.
+The recorded model download totals 1,134,354,391 bytes (~1.13 GB).
 
 ```sh
-export HF_HOME="$PWD/.cache/huggingface"
-export MODEL_REVISION=REPLACE_WITH_40_CHARACTER_COMMIT_SHA
-.venv/bin/python -c 'import os; from huggingface_hub import snapshot_download; snapshot_download(repo_id="intfloat/multilingual-e5-base", revision=os.environ["MODEL_REVISION"], local_dir=".models/multilingual-e5-base", allow_patterns=["*.json", "*.model", "*.txt", "model.safetensors"])'
+export MODEL_REVISION=d128750597153bb5987e10b1c3493a34e5a4502a
+.venv/bin/python -B - <<'PY'
+import json
+import os
+import urllib.request
+from pathlib import Path
+
+revision = os.environ["MODEL_REVISION"]
+url = "https://huggingface.co/api/models/intfloat/multilingual-e5-base/revision/" + revision + "?blobs=true"
+with urllib.request.urlopen(url, timeout=60) as response:
+    metadata = json.load(response)
+assert metadata["sha"] == revision
+Path(".cache/e5-repository-metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
+PY
+.venv/bin/python -B -m scripts.download_e5
 ```
 
-Verify the selected revision actually supplies `model.safetensors`; if only
-`pytorch_model.bin` is available, select that weight file instead. Do not
-download both. Runtime always uses `local_files_only=True`. Set `HF_HOME` as
-above for all runtime commands to keep library cache state in the project.
-Use a dedicated model folder; its file contents are hashed for cache identity.
-The supplied revision is provenance, while local file hashes are the actual
-identity check; the code does not remotely certify that a directory matches SHA.
+This network setup step runs outside the offline wrapper. Once model files
+exist, runtime uses `local_files_only=True`; it never implicitly downloads
+weights or substitutes another model. The downloader requires the metadata
+file from the preceding command. Do not run it again merely to search.
 
-Real skills must be supplied separately; their format/size is unknown. Do not
-treat `tests/fixtures/skills.json` (four synthetic rows) as real skills.
+## 3. Rebuild and verify A's complete candidate library
 
-## Build and retrieve
+The snapshot helper exports A/C artifacts from the immutable commits recorded
+in [the experiment configuration](../experiments/person_b_v2.json). It does
+not merge either branch. If those Git objects are absent, fetch origin first.
 
 ```sh
-.venv/bin/python -m skill_retrieval.cli build-cache \
-  --data data/skills.jsonl --model-dir .models/multilingual-e5-base \
-  --revision "$MODEL_REVISION" --cache .cache/skills-e5 --batch-size 32 \
-  --output .cache/cache-build-report.json
-
-.venv/bin/python -m skill_retrieval.cli retrieve \
-  --data data/skills.jsonl --model-dir .models/multilingual-e5-base \
-  --revision "$MODEL_REVISION" --cache .cache/skills-e5 \
-  --method rrf --query '查询明天的天气' --top-k 20
+.venv/bin/python -B -m scripts.project_python -m scripts.snapshot_teammates
+.venv/bin/python -B -m scripts.project_python \
+  .cache/teammates/a/scripts/data/prepare_eval_core.py \
+  --raw-dir .cache/dataset/raw --output .cache/dataset/candidates.jsonl \
+  --metadata .cache/dataset/built-manifest.json
+.venv/bin/python -B -m scripts.project_python \
+  .cache/teammates/a/scripts/data/verify_candidate_library.py \
+  --candidates .cache/dataset/candidates.jsonl --raw-dir .cache/dataset/raw \
+  --metadata .cache/teammates/a/data/manifests/eval_core_hard.json
 ```
 
-Use `--method bm25`, `e5`, or `rrf`. Even BM25 needs the local E5 tokenizer
-for the shared 256-token policy, but it does not load model weights. BM25 does
-not require `--revision` or a dense cache. `--field-map` accepts, for example,
-`'{"skill_id":"id","name":"title","description":"text","metadata":"extra"}'`.
-Mapping is top-level only. Build and retrieval must use the same mapping,
-batch size, model files/revision, device, thread count and settings. CLI default
-is six PyTorch threads (`--threads 6`). Changed identities fail
-with a cache error; use `build-cache` or explicit `--rebuild-cache` to replace.
-Never rebuild while another process is using that directory. Do not edit
-model files or cache files during use.
+A's preparation script explicitly downloads pinned source files via urllib;
+the wrapper's Hugging Face offline flags do not disable that explicit step.
+Verification must report 79,141 records and unique IDs, with candidate SHA-256
+`c687c3af83bd44c6923c7deb3cee9c0d6534181cd5fee39b4059364bee655357`.
+The actual input fields are `skill_id`, `name`, `description`, `body`.
+The four synthetic fixture records are not a substitute for this library.
 
-At 79,141 rows the 768-dimensional matrix is ~232 MiB; an atomic rebuild
-temporarily needs another matrix of the same size. Encoding is batched and
-the matrix is memory mapped. Dataset JSON/metadata and BM25 postings remain
-in RAM; total memory depends on document length. There is no claim of full
-corpus performance or cache completeness until real data is run.
-
-## Person A: rewriting handoff
-
-Person A owns rewriting and any failure/fallback policy. Pass exactly one
-final string. The B module neither imports nor invokes a rewriter.
-
-```python
-from skill_retrieval import BM25, Hybrid, QueryPolicy, load_records
-from skill_retrieval.dense import Dense, E5Encoder, local_tokenizer
-import torch
-
-torch.set_num_threads(6)
-records = load_records("data/skills.jsonl", {"skill_id": "id"})
-tokenizer = local_tokenizer(".models/multilingual-e5-base")
-policy = QueryPolicy(tokenizer)
-encoder = E5Encoder(".models/multilingual-e5-base", revision=MODEL_REVISION,
-                    tokenizer=tokenizer)
-sparse = BM25(records, policy)
-dense = Dense(records, policy, encoder, ".cache/skills-e5")
-retriever = Hybrid(sparse, dense)
-
-# final_text is supplied by A; rewriting/fallback happens outside this module.
-hits = retriever.retrieve(final_text, top_k=20)
-token_audit = dict(retriever.last_query_info)
-```
-
-Instances expose `last_query_info` for sequential use. For concurrent requests,
-use separate retriever instances or serialize retrieval and audit collection;
-this mutable field is not a per-request concurrent tracing API.
-
-## Person C: evaluation handoff
-
-Each hit has `{skill_id, rank, score, metadata}`. Join labels using the original
-ID **and type**, not its string representation. Rank starts at 1; ties follow
-input row order. Compare recall/MRR/nDCG across methods, not raw scores.
-Label schema and ground-truth mapping are still awaiting the real dataset.
-
-```python
-outputs = {}
-for method, index in {"bm25": sparse, "e5": dense, "hybrid": retriever}.items():
-    outputs[method] = {
-        "hits": index.retrieve(final_text),
-        "query_info": dict(index.last_query_info),
-    }
-# Persist outputs with C's query identifier and label set outside the retriever.
-```
-
-## Latency benchmark
-
-Supply a JSON array of final query strings. The three fixture queries may be
-used only for a smoke run. Evaluate each method with the same real query set:
+## 4. Build or reuse the full E5 cache
 
 ```sh
-.venv/bin/python -m scripts.benchmark \
-  --data data/skills.jsonl --queries data/final-queries.json \
-  --model-dir .models/multilingual-e5-base --revision "$MODEL_REVISION" \
-  --cache .cache/skills-e5 --method rrf --warmup 2 --repeats 5 \
-  --output .cache/rrf-benchmark.json
+.venv/bin/python -B -m scripts.project_python -m scripts.build_full_cache
 ```
 
-Repeat with `--method bm25` and `--method e5`. The report separates dataset,
-tokenizer and model load (including model hashing), BM25 indexing, and dense
-cache validation/load time. Offline passage encoding plus cache writing is
-recorded by `build-cache` or by benchmarking with `--rebuild-cache`; otherwise
-it is `null`, never falsely zero. Compare build reports separately from warm
-query latency. The warm benchmark records per-call latency and token audit,
-p50/p95 (linear percentile), sample count, distinct input count, warmup calls,
-software versions, OS/CPU, device, thread environment and model settings.
+This uses name + newline + description, CPU, 6 PyTorch threads and batch size
+32. E5 passage inputs are right-truncated at 512 tokens including prefix and
+special tokens. Body is retained for data identity but not indexed.
+The cache lives in `.cache/full-e5/`; its 79,141 x 768 float32 matrix is
+243,121,152 bytes (~232 MiB). Encoding batches are grouped by text length,
+then scattered back to original corpus rows.
 
-Every timed retrieval includes tokenization/truncation, E5 query encoding if
-applicable, similarity/scoring, ranking and result construction. GPU/MPS output
-is copied to CPU before return, so accelerator work is complete within timing.
-Passage encoding and index/model loading are outside query samples. This is
-sequential in-process latency, not service throughput or a cold-start measure;
-repeated query sets and warm page caches can affect reported performance.
-
-## Checks without model downloads
+Matching builds reuse the cache. The full build helper additionally performs
+five-row re-encoding QA; ordinary cache loading performs no passage encoding.
+Stale, corrupt or incomplete caches raise an error rather than rebuilding
+silently. For an intentional rebuild, use the general CLI explicitly:
 
 ```sh
-python3 -m unittest discover -s tests -v
-python3 -m skill_retrieval.cli --help
-python3 -m scripts.benchmark --help
-git diff --check
+.venv/bin/python -B -m scripts.project_python -m skill_retrieval.cli build-cache \
+  --data .cache/dataset/candidates.jsonl --model-dir .models/multilingual-e5-base \
+  --revision d128750597153bb5987e10b1c3493a34e5a4502a \
+  --cache .cache/full-e5 --batch-size 32 --threads 6 --rebuild-cache \
+  --output .cache/full-cache-rebuild.json
 ```
 
-These tests use existing NumPy and deliberately labeled tokenizer/encoder test
-doubles (the opt-in integration tests skip without a local model). They verify algorithms, budgets against the tokenizer protocol,
-cache invalidation, ID alignment, and benchmark accounting. They **do not**
-validate E5 model loading, real tokenizer boundaries, model quality, or
-compatibility/performance on 79,141 real skills. No full cache or model timing
-result is fabricated. Local real-model integration and boundary checks have
-since been run using the opt-in suite; see the validation report for exact
-checks and commands. The current A/C contract, full-data procedure and actual
-results are in [B_HANDOFF.md](B_HANDOFF.md) and the full results report.
+An atomic rebuild temporarily needs another matrix's disk space. Do not
+rebuild concurrently with readers. Cache identity covers content/order/IDs,
+model files/revision and text/encoding settings; changed identities require
+rebuilding. A rebuild command alone does not regenerate benchmark reports.
+
+## 5. Search or integrate with C
+
+```sh
+.venv/bin/python -B -m scripts.project_python -m examples.person_b_search \
+  --method rrf --query 'Calculate mass from a mesh and material density'
+```
+
+Use `bm25`, `e5`, or `rrf`. BM25 needs only the local E5 tokenizer and the
+candidate library; E5/RRF additionally need the weights and matching vector
+cache. The minimal Python object is `SkillSearch`, documented with full
+initialization and response examples in [B_HANDOFF.md](B_HANDOFF.md).
+
+C owns input strategy, rewriting and any rewriter fallback. B receives one
+final query, applies the shared 256-token policy and returns original ordered
+IDs plus effective text and truncation information. A owns independent labels
+and scoring. C's proposed request response is distinct from A's prediction
+schema; do not forward it to A unchanged or relabel C's mock output as real.
+Go/Python transport is C's work and remains unverified at the inspected commit.
+
+For custom input records, the general CLI supports a top-level `--field-map`,
+for example `'{"skill_id":"id","name":"title","description":"text","body":"content"}'`.
+Do not apply that example mapping to A's already canonical fields.
+
+## 6. Run tests and the recorded Python experiment
+
+Model-free tests require installed NumPy. Without the opt-in model variables,
+25 tests pass and the 7 real-model tests skip explicitly:
+
+```sh
+.venv/bin/python -B -m scripts.project_python -m unittest discover -s tests -v
+```
+
+To run all 32 tests with actual E5, then Stage 1 and the dev comparison:
+
+```sh
+export SKILL_E5_MODEL_DIR="$PWD/.models/multilingual-e5-base"
+export SKILL_E5_REVISION=d128750597153bb5987e10b1c3493a34e5a4502a
+.venv/bin/python -B -m scripts.project_python -m unittest discover -s tests -v
+.venv/bin/python -B -m scripts.project_python -m scripts.run_stage1
+.venv/bin/python -B -m scripts.project_python -m scripts.run_dev_experiments
+```
+
+Stage 1 uses 5 answer-free cases and BM25; the dev run compares bm25/e5/rrf
+on 15 real no-history dev cases over all 79,141 candidates. Only each case's
+`current_request` goes into retrieval. Gold file paths go solely to A's
+unchanged scorer subprocess. Neither test-set performance nor formal history
+or rewrite experiments are used for these measurements.
+
+The dev script measures dataset load, tokenizer/model load, BM25 indexing and
+cache validation/load separately. Query latency includes preparation, E5 query
+encoding where applicable, full-pool scoring/ranking and result construction.
+RRF includes both top100 searches and fusion. Calls are synchronous on CPU.
+Two warmup passes precede five repeats: 75 timed samples per method, with
+p50/p95, query length/truncation and environment recorded in `.cache/full-dev/`.
+Offline skill encoding is recorded separately by the full-cache build helper.
+
+The generic benchmark accepts a JSON array of final query strings via
+`python -m scripts.benchmark --queries PATH ...`; see `--help` for its full
+arguments. The recorded experiment uses A's answer-free cases directly instead.
+
+## 7. Inspect or regenerate compact reports
+
+The committed [full report](person-b-full-results.md) and
+[JSON evidence](../reports/person_b/) document the actual recorded run.
+Raw predictions, query audits and timing samples remain ignored under `.cache/`.
+`scripts.summarize_results` reads existing validated local artifacts; it does
+not rerun retrieval or scoring, and needs the full set of validation logs and
+the standalone example response used in the original delivery. It is not the
+next required command after an isolated custom benchmark.
+
+After a new experiment, record its actual versions, inputs and output location
+before replacing evidence. Do not edit old metric values manually or treat the
+[historical small-fixture report](retrieval-validation.md) as full-data results.
