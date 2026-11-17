@@ -68,15 +68,16 @@ treat `tests/fixtures/skills.json` (four synthetic rows) as real skills.
 .venv/bin/python -m skill_retrieval.cli retrieve \
   --data data/skills.jsonl --model-dir .models/multilingual-e5-base \
   --revision "$MODEL_REVISION" --cache .cache/skills-e5 \
-  --method hybrid --query '查询明天的天气' --top-k 20
+  --method rrf --query '查询明天的天气' --top-k 20
 ```
 
-Use `--method bm25`, `e5`, or `hybrid`. Even BM25 needs the local E5 tokenizer
+Use `--method bm25`, `e5`, or `rrf`. Even BM25 needs the local E5 tokenizer
 for the shared 256-token policy, but it does not load model weights. BM25 does
 not require `--revision` or a dense cache. `--field-map` accepts, for example,
 `'{"skill_id":"id","name":"title","description":"text","metadata":"extra"}'`.
 Mapping is top-level only. Build and retrieval must use the same mapping,
-batch size, model files/revision, device and settings. Changed identities fail
+batch size, model files/revision, device, thread count and settings. CLI default
+is six PyTorch threads (`--threads 6`). Changed identities fail
 with a cache error; use `build-cache` or explicit `--rebuild-cache` to replace.
 Never rebuild while another process is using that directory. Do not edit
 model files or cache files during use.
@@ -95,7 +96,9 @@ final string. The B module neither imports nor invokes a rewriter.
 ```python
 from skill_retrieval import BM25, Hybrid, QueryPolicy, load_records
 from skill_retrieval.dense import Dense, E5Encoder, local_tokenizer
+import torch
 
+torch.set_num_threads(6)
 records = load_records("data/skills.jsonl", {"skill_id": "id"})
 tokenizer = local_tokenizer(".models/multilingual-e5-base")
 policy = QueryPolicy(tokenizer)
@@ -140,8 +143,8 @@ used only for a smoke run. Evaluate each method with the same real query set:
 .venv/bin/python -m scripts.benchmark \
   --data data/skills.jsonl --queries data/final-queries.json \
   --model-dir .models/multilingual-e5-base --revision "$MODEL_REVISION" \
-  --cache .cache/skills-e5 --method hybrid --warmup 2 --repeats 5 \
-  --output .cache/hybrid-benchmark.json
+  --cache .cache/skills-e5 --method rrf --warmup 2 --repeats 5 \
+  --output .cache/rrf-benchmark.json
 ```
 
 Repeat with `--method bm25` and `--method e5`. The report separates dataset,
@@ -176,5 +179,5 @@ validate E5 model loading, real tokenizer boundaries, model quality, or
 compatibility/performance on 79,141 real skills. No full cache or model timing
 result is fabricated. Local real-model integration and boundary checks have
 since been run using the opt-in suite; see the validation report for exact
-checks and commands. Real dataset field mapping, quality metrics and
-full-corpus benchmarks remain to run.
+checks and commands. The current A/C contract, full-data procedure and actual
+results are in [B_HANDOFF.md](B_HANDOFF.md) and the full results report.

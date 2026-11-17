@@ -38,6 +38,9 @@ class HandoffTests(unittest.TestCase):
         with patch.object(self.search.methods["bm25"], "retrieve", side_effect=RuntimeError("backend failed")):
             response = self.search.request({"request_id": "x", "query": "email"})
             self.assertEqual(response["error"]["code"], "retrieval_failed")
+        with patch.object(self.search.methods["bm25"], "retrieve", side_effect=ValueError("non-finite model vector")):
+            response = self.search.request({"request_id": "x", "query": "email"})
+            self.assertEqual(response["error"]["code"], "retrieval_failed")
 
     def test_body_preserved_but_not_used_as_rank_feature_or_id_prefix(self):
         records = adapt_records([

@@ -1,0 +1,17 @@
+{
+  "date": "2026-11-17",
+  "tests_passed": 32,
+  "model_free_tests": 25,
+  "real_e5_tests": 7,
+  "skipped": 0,
+  "a_candidate_verifier_passed": true,
+  "python_rrf_example_full_pool_passed": true,
+  "go_invocation_verified": false,
+  "measurement_implementation_commit": "267d818d3fb9d6a77056e8abc1ba97f7238c1201",
+  "storage_logical_bytes": {
+    ".venv": 473975468,
+    ".models": 1134354391,
+    ".cache": 1347815538
+  },
+  "storage_total_logical_bytes": 2956145397
+}

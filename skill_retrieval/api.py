@@ -55,11 +55,19 @@ class SkillSearch:
         try:
             if not isinstance(request, dict) or not isinstance(request_id, str) or not request_id.strip():
                 raise ValueError("request requires a nonblank request_id")
-            result = self.search(request["query"], request.get("method", "bm25"), request.get("top_k", 20))
-            return dict(request_id=request_id, status="ok", **result)
+            query, method, top_k = request["query"], request.get("method", "bm25"), request.get("top_k", 20)
+            if not isinstance(query, str) or not query.strip():
+                raise ValueError("query must be nonblank final text")
+            if method not in self.methods:
+                raise ValueError("unsupported or uninitialized method: " + str(method))
+            if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k <= 0:
+                raise ValueError("top_k must be a positive integer")
         except (ValueError, TypeError, KeyError) as error:
             return {"request_id": request_id, "status": "error",
                     "error": {"code": "invalid_request", "message": str(error)}}
+        try:
+            result = self.search(query, method, top_k)
+            return dict(request_id=request_id, status="ok", **result)
         except Exception as error:
             return {"request_id": request_id, "status": "error",
                     "error": {"code": "retrieval_failed", "message": str(error)}}

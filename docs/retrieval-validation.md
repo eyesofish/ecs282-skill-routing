@@ -1,5 +1,10 @@
 # Real E5 integration and small-fixture latency results
 
+Historical baseline from commit `233045d`. Current full-data results and
+the current interface are in `person-b-full-results.md` and `B_HANDOFF.md`.
+This report's numbers remain small-fixture measurements only. Current public
+method name is `rrf`; baseline caches need explicit rebuilding with schema 2.
+
 Validated locally on 2026-11-14 in `feat/skill-retrieval`. Dependencies were
 installed into project `.venv/` only. Model files are in
 `.models/multilingual-e5-base/`; downloads, temporary files and runtime caches
@@ -119,13 +124,13 @@ export SKILL_E5_REVISION=d128750597153bb5987e10b1c3493a34e5a4502a
 
 .venv/bin/python -B -m scripts.project_python -m skill_retrieval.cli build-cache \
   --data tests/fixtures/skills.json --model-dir "$SKILL_E5_MODEL_DIR" \
-  --revision "$SKILL_E5_REVISION" --batch-size 2 --cache .cache/e5-toy-only \
+  --revision "$SKILL_E5_REVISION" --batch-size 2 --cache .cache/e5-toy-only --rebuild-cache \
   --output .cache/e5-toy-build.json
 
 .venv/bin/python -B -m scripts.project_python -m scripts.benchmark \
   --data tests/fixtures/skills.json --queries tests/fixtures/queries.json \
   --model-dir "$SKILL_E5_MODEL_DIR" --revision "$SKILL_E5_REVISION" \
-  --batch-size 2 --cache .cache/e5-toy-only --method hybrid \
+  --batch-size 2 --cache .cache/e5-toy-only --method rrf \
   --warmup 2 --repeats 20 --output .cache/hybrid-toy-benchmark.json
 ```
 

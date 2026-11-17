@@ -1,5 +1,6 @@
 """Copy only compact measured reports into version-controlled report paths."""
 import json
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -8,6 +9,23 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     target = ROOT / "reports/person_b"
     target.mkdir(parents=True, exist_ok=True)
+    test_log = (ROOT / ".cache/final-tests.log").read_text()
+    assert "\nOK\n" in test_log and "skipped=" not in test_log
+    count = int(re.search(r"Ran (\d+) tests", test_log).group(1))
+    assert count == 32
+    verification = (ROOT / ".cache/dataset-verification.log").read_text()
+    assert "candidate library verification passed" in verification and "records: 79141" in verification
+    example = json.loads((ROOT / ".cache/python-example-response.json").read_text())
+    assert example["pool_size"] == 79141 and len(example["ranked_skill_ids"]) == len(set(example["ranked_skill_ids"])) == 20
+    sizes = {name: sum(p.stat().st_size for p in (ROOT / name).rglob("*") if p.is_file())
+             for name in (".venv", ".models", ".cache")}
+    assert sum(sizes.values()) < 5_000_000_000
+    checks = {"date": "2026-11-17", "tests_passed": count, "model_free_tests": 25,
+              "real_e5_tests": 7, "skipped": 0, "a_candidate_verifier_passed": True,
+              "python_rrf_example_full_pool_passed": True, "go_invocation_verified": False,
+              "measurement_implementation_commit": "267d818d3fb9d6a77056e8abc1ba97f7238c1201",
+              "storage_logical_bytes": sizes, "storage_total_logical_bytes": sum(sizes.values())}
+    (target / "checks.json").write_text(json.dumps(checks, indent=2) + "\n")
     sources = {"full-cache.json": "full-cache-report.json", "full-dev.json": "full-dev/summary.json",
                "stage1-bm25.json": "stage1-bm25/summary.json", "data-preparation.json": "dataset-preparation-timing.json"}
     for name, source in sources.items():
@@ -63,7 +81,10 @@ def main():
               "No test-set tuning, prefix-based ranking, formal history generation or paid rewrite call was performed.", "",
               "## Runtime and evidence", "", "```json", json.dumps(full["environment"], indent=2), "```", "",
               "Compact machine-readable evidence: `../reports/person_b/`. Raw predictions, token audits and timing samples remain ignored in `.cache/full-dev/`.",
-              "The full real-model suite is run separately and its actual outcome is recorded in the handoff and final delivery.", "",
+              "32 tests passed with no skips (25 model-free + 7 actual E5 tests), including Chinese/English and 255/256/257-token boundaries.",
+              "A candidate verifier and the standalone real full-pool RRF Python example also passed; pip check found no broken requirements.",
+              f"Local dependency/model/cache logical file sizes total {sum(sizes.values()) / 1e9:.3f} GB, below the 5 GB limit.",
+              "Low-level measured implementation commit: `267d818d3fb9d6a77056e8abc1ba97f7238c1201`.", "",
               "## Remaining external dependencies", "",
               "Python Query Only retrieval → A prediction contract → A scorer is complete. **Go invocation remains unverified.**",
               "At the inspected C commit there is no real adapter or callable rewrite implementation; A has no fixed official history-case artifact.",

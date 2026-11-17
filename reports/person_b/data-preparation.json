@@ -1,0 +1,17 @@
+{
+  "stage": "A canonical rebuild from downloaded pinned shards",
+  "elapsed_s": 5.517686375,
+  "download_elapsed_s": null,
+  "download_note": "initial network download succeeded but was not separately timed",
+  "command": [
+    ".cache/teammates/a/scripts/data/prepare_eval_core.py",
+    "--skip-download",
+    "--raw-dir",
+    ".cache/dataset/raw",
+    "--output",
+    ".cache/dataset/candidates.jsonl",
+    "--metadata",
+    ".cache/dataset/built-manifest.json"
+  ],
+  "output": "prepared 79141 candidates at .cache/dataset/candidates.jsonl (sha256=c687c3af83bd44c6923c7deb3cee9c0d6534181cd5fee39b4059364bee655357)\nmetadata: .cache/dataset/built-manifest.json\n"
+}
