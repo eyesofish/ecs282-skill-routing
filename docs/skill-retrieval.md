@@ -1,0 +1,70 @@
+# Skill retrieval contract (provisional)
+
+This contract is for Person B's retrieval component and Person A/C integration.
+No real dataset has been supplied. Field compatibility and the complete 79,141
+skill corpus have **not** been validated.
+
+## Records and boundaries
+
+The adapter produces `skill_id`, `name`, `description`, `metadata`. A mapping
+maps canonical field names to top-level source field names. IDs remain their
+original string or integer values (booleans and duplicates are rejected);
+integer `1` and string `"1"` are distinct. Missing metadata becomes `{}`.
+Names/descriptions must be strings; missing either is an error. Metadata must
+be a JSON object. Input supports JSON arrays and JSONL objects.
+
+`retrieve(query, top_k=20)` takes final retrieval text, never calls rewriting,
+and never falls back to an original query. It returns a list of objects with
+`skill_id`, one-based `rank`, `score`, and `metadata`. `top_k` is a nonnegative
+integer; zero and blank queries return an empty list. Fewer than `top_k`
+available candidates returns all available candidates. Invalid types fail
+explicitly. All score ties use original corpus row order, not ID comparison.
+BM25, cosine and RRF scores **cannot be compared directly across methods**.
+
+## Token budget
+
+Every method first applies the same multilingual E5 tokenizer policy. The
+256-token query budget includes `query: ` and special tokens. Tokenize the
+entire prefixed text without special tokens; keep its first
+`256 - tokenizer.num_special_tokens_to_add(pair=False)` tokens, then build
+special tokens. This is right truncation, not character/word truncation.
+`last_query_info` records total token counts before/after truncation (including
+prefix and specials), budget, and a truncation flag. E5 directly encodes these
+IDs without a decode/re-tokenize round trip. BM25 uses the decoded, truncated
+query text with the leading query marker removed. Empty queries are still
+recorded but return no matches.
+
+Skill text is `name + "\n" + description`; it uses `passage: ` and a separate
+512-token limit including prefix and special tokens, right truncated. The
+query's 256-token policy does not shorten skill documents for BM25. BM25 uses
+case-folded Unicode word terms and individual CJK ideographs; punctuation is
+ignored. BM25 uses k1=1.5, b=0.75 and positive log IDF; returns positive-score
+matches only. These lexical choices are provisional and need real-data review.
+
+## E5 and fusion
+
+Model: `intfloat/multilingual-e5-base`. Masked mean pooling, L2-normalized
+float32 embeddings, batch encoding, cosine similarity. Query encoding is
+included in retrieval latency. Production uses local model files only and an
+explicit immutable Hugging Face commit revision; no implicit downloads.
+
+Hybrid retrieves up to 100 from each method independently, then sums
+`1 / (60 + rank)` for each occurrence; ranks start at 1. Missing candidates
+contribute zero. Output defaults to 20 and ties use corpus row order. The
+candidate union is at most 200, even when a larger top_k is requested.
+
+## Cache contract
+
+Disk float32 matrices retain corpus row order. Cache identity includes the
+entire normalized dataset content and order (including ID types/metadata),
+model identifier, immutable revision, hashes of local model files, pooling,
+normalization, dtype, passage/query budgets, and encoding batch size. Manifest
+also records shape and matrix SHA-256; bad, stale or incomplete caches fail
+closed. Rebuild is explicit. Writes use temporary files and atomic replacements;
+concurrent readers may receive an explicit mismatch while a rebuild completes.
+Concurrent writers are unsupported. No pickle or executable cache data.
+
+Encoding streams in batches to disk and loading uses a read-only NumPy memmap;
+there is no 79,141-row hard limit. At 79,141 x 768 float32 the matrix alone is
+243,121,152 bytes (~232 MiB). Real full-corpus build and memory/latency checks
+remain pending. Toy fixtures are never a complete-corpus cache.
