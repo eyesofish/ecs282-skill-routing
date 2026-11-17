@@ -3,11 +3,12 @@ import json
 import os
 import re
 import tempfile
+import time
 from pathlib import Path
 
 import numpy as np
 
-from .core import Retriever, adapt_records, document, ranked
+from .core import Retriever, TEXT_SPEC, adapt_records, document, ranked
 
 
 MODEL = "intfloat/multilingual-e5-base"
@@ -22,9 +23,11 @@ def file_hash(path):
 
 
 def fingerprint(value):
-    data = json.dumps(value, sort_keys=True, ensure_ascii=False,
-                      separators=(",", ":"), allow_nan=False).encode("utf-8")
-    return hashlib.sha256(data).hexdigest()
+    digest = hashlib.sha256()
+    encoder = json.JSONEncoder(sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    for chunk in encoder.iterencode(value):
+        digest.update(chunk.encode("utf-8"))
+    return digest.hexdigest()
 
 
 def model_files_hash(model_dir):
@@ -46,7 +49,7 @@ def local_tokenizer(model_dir):
 
 class E5Encoder:
     def __init__(self, model_dir, revision, batch_size=32, device="cpu", tokenizer=None):
-        if not re.fullmatch(r"[a-fA-F0-9]{40}", revision):
+        if not isinstance(revision, str) or not re.fullmatch(r"[a-fA-F0-9]{40}", revision):
             raise ValueError("revision must be the immutable 40-character model commit")
         if isinstance(batch_size, bool) or not isinstance(batch_size, int) or batch_size < 1:
             raise ValueError("batch_size must be positive")
@@ -70,6 +73,8 @@ class E5Encoder:
             "prefixes": ["query: ", "passage: "], "truncation_side": "right",
             "batch_size": batch_size, "device": str(device),
             "torch": torch.__version__, "transformers": transformers.__version__,
+            "text_spec": TEXT_SPEC,
+            "torch_num_threads": torch.get_num_threads(),
         }
 
     def _encode(self, inputs):
@@ -103,9 +108,11 @@ class CacheError(ValueError):
 
 
 def expected_manifest(records, encoder):
-    return {"schema": 1, "dataset_sha256": fingerprint(records),
+    return {"schema": 2, "dataset_sha256": fingerprint(records),
+            "ids_sha256": fingerprint([r["skill_id"] for r in records]), "text_spec": TEXT_SPEC,
             "encoder": encoder.signature, "rows": len(records),
-            "dimension": encoder.dimension, "dtype": "<f4"}
+            "dimension": encoder.dimension, "dtype": "<f4",
+            "batch_order": "stable-document-character-length; scatter-to-original-row"}
 
 
 def validate_vectors(vectors, shape):
@@ -117,23 +124,40 @@ def validate_vectors(vectors, shape):
     return vectors
 
 
-def build_cache(records, encoder, cache_dir):
+def build_cache(records, encoder, cache_dir, force=False, progress=None):
     records = adapt_records(records)
     root = Path(cache_dir)
     root.mkdir(parents=True, exist_ok=True)
+    if not force and ((root / "manifest.json").exists() or (root / "vectors.f32").exists()):
+        load_cache(records, encoder, root)
+        return dict(json.loads((root / "manifest.json").read_text()), reused=True)
     manifest = expected_manifest(records, encoder)
+    encoding_seconds = 0.0
     binary_temp = manifest_temp = None
     try:
         with tempfile.NamedTemporaryFile(dir=root, delete=False) as stream:
             binary_temp = Path(stream.name)
+            stream.truncate(len(records) * encoder.dimension * 4)
+        matrix = (np.memmap(binary_temp, dtype="<f4", mode="r+", shape=(len(records), encoder.dimension))
+                  if records else None)
+        order = sorted(range(len(records)), key=lambda i: len(document(records[i])))
+        try:
             for start in range(0, len(records), encoder.batch_size):
-                batch = records[start:start + encoder.batch_size]
+                positions = order[start:start + encoder.batch_size]
+                batch = [records[i] for i in positions]
+                started = time.perf_counter()
                 vectors = validate_vectors(encoder.encode_passages([document(r) for r in batch]),
                                            (len(batch), encoder.dimension))
-                stream.write(vectors.tobytes(order="C"))
-            stream.flush()
-            os.fsync(stream.fileno())
+                encoding_seconds += time.perf_counter() - started
+                matrix[positions] = vectors
+                if progress:
+                    progress(min(start + len(batch), len(records)), len(records), encoding_seconds)
+            if matrix is not None:
+                matrix.flush()
+        finally:
+            del matrix
         manifest["matrix_sha256"] = file_hash(binary_temp)
+        manifest["skill_encoding_s"] = encoding_seconds
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=root, delete=False) as stream:
             manifest_temp = Path(stream.name)
             json.dump(manifest, stream, ensure_ascii=False, sort_keys=True)
@@ -145,7 +169,7 @@ def build_cache(records, encoder, cache_dir):
         for path in (binary_temp, manifest_temp):
             if path is not None and path.exists():
                 path.unlink()
-    return manifest
+    return dict(manifest, reused=False)
 
 
 def load_cache(records, encoder, cache_dir):

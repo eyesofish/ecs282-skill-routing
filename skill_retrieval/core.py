@@ -15,7 +15,7 @@ def id_key(value):
 
 
 def adapt_records(records, field_map=None):
-    mapping = {k: k for k in ("skill_id", "name", "description", "metadata")}
+    mapping = {k: k for k in ("skill_id", "name", "description", "body", "metadata")}
     if field_map:
         if set(field_map) - set(mapping):
             raise ValueError("unknown canonical field in mapping")
@@ -34,11 +34,15 @@ def adapt_records(records, field_map=None):
         seen.add(key)
         if not all(isinstance(item[k], str) for k in ("name", "description")):
             raise ValueError("name and description must be strings")
+        item["body"] = row.get(mapping["body"], "")
+        if not isinstance(item["body"], str):
+            raise ValueError("body must be a string")
         item["metadata"] = row.get(mapping["metadata"], {})
         if not isinstance(item["metadata"], dict):
             raise ValueError("metadata must be a JSON object")
         # Snapshot JSON values and reject NaN/Infinity before cache hashing.
-        result.append(json.loads(json.dumps(item, ensure_ascii=False, allow_nan=False)))
+        item["metadata"] = json.loads(json.dumps(item["metadata"], ensure_ascii=False, allow_nan=False))
+        result.append(item)
     return result
 
 
@@ -46,7 +50,7 @@ def load_records(path, field_map=None):
     path = Path(path)
     with path.open(encoding="utf-8") as stream:
         if path.suffix.lower() == ".jsonl":
-            rows = [json.loads(line) for line in stream if line.strip()]
+            return adapt_records((json.loads(line) for line in stream if line.strip()), field_map)
         else:
             rows = json.load(stream)
     if not isinstance(rows, list):
@@ -56,6 +60,10 @@ def load_records(path, field_map=None):
 
 def document(record):
     return record["name"] + "\n" + record["description"]
+
+
+TEXT_SPEC = {"fields": ["name", "description"], "separator": "\n", "body_indexed": False,
+             "bm25_document_truncation": None, "e5_document_tokens": 512}
 
 
 @dataclass
@@ -114,6 +122,7 @@ class Retriever:
         validate_top_k(top_k)
         prepared = self.policy.prepare(query)
         self.last_query_info = prepared.info
+        self.last_effective_query = prepared.text
         if prepared.empty or top_k == 0:
             return []
         return self._retrieve(prepared, top_k)
@@ -142,6 +151,12 @@ class BM25(Retriever):
             for i, tf in postings:
                 norm = 1.5 * (.25 + .75 * self.lengths[i] / (self.average_length or 1))
                 scores[i] += idf * tf * 2.5 / (tf + norm)
+        # Zero scores are real BM25 scores. Fill by corpus order, without ID features.
+        if len(scores) < min(top_k, n):
+            for i in range(n):
+                scores.setdefault(i, 0.0)
+                if len(scores) >= min(top_k, n):
+                    break
         return ranked(self.records, scores, top_k)
 
 

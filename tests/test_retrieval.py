@@ -90,13 +90,13 @@ class RetrievalTests(unittest.TestCase):
 
     def test_bm25_ranking_tie_and_short_results(self):
         hits = self.bm25.retrieve("email", 20)
-        self.assertEqual([h["skill_id"] for h in hits], ["mail", "mail-copy"])
-        self.assertEqual([h["rank"] for h in hits], [1, 2])
+        self.assertEqual([h["skill_id"] for h in hits], ["mail", "mail-copy", 7, "7"])
+        self.assertEqual([h["rank"] for h in hits], [1, 2, 3, 4])
         self.assertEqual(hits[0]["score"], hits[1]["score"])
         self.assertEqual(hits[0]["metadata"], self.records[0]["metadata"])
         self.assertEqual(self.bm25.retrieve("weather")[0]["skill_id"], 7)
         self.assertEqual(self.bm25.retrieve("天气")[0]["skill_id"], "7")
-        self.assertEqual(self.bm25.retrieve("absentword"), [])
+        self.assertEqual([h["score"] for h in self.bm25.retrieve("absentword")], [0] * 4)
 
     def test_bm25_numeric_score(self):
         records = adapt_records([
@@ -106,7 +106,7 @@ class RetrievalTests(unittest.TestCase):
         ])
         hits = BM25(records, self.policy).retrieve("x")
         idf = math.log(1 + 1.5 / 2.5)
-        self.assertEqual([h["skill_id"] for h in hits], ["a", "b"])
+        self.assertEqual([h["skill_id"] for h in hits], ["a", "b", "c"])
         self.assertAlmostEqual(hits[0]["score"], idf * 2 * 2.5 / 3.5)
         self.assertAlmostEqual(hits[1]["score"], idf)
 
@@ -125,7 +125,7 @@ class RetrievalTests(unittest.TestCase):
         self.assertEqual([h["skill_id"] for h in hits], ["mail", "mail-copy", 7, "7"])
         self.assertAlmostEqual(hits[0]["score"], 2 / 61)
         self.assertAlmostEqual(hits[1]["score"], 2 / 62)
-        self.assertAlmostEqual(hits[2]["score"], 1 / 63)
+        self.assertAlmostEqual(hits[2]["score"], 2 / 63)
         with patch.object(self.bm25, "_retrieve", wraps=self.bm25._retrieve) as sparse_call, \
                 patch.object(self.dense, "_retrieve", wraps=self.dense._retrieve) as dense_call, \
                 patch.object(self.policy, "prepare", wraps=self.policy.prepare) as prepare:
@@ -146,7 +146,7 @@ class RetrievalTests(unittest.TestCase):
     def test_hybrid_cutoff_default_twenty_and_large_top_k(self):
         records = [{"skill_id": i, "name": "email", "description": "email", "metadata": {}}
                    for i in range(130)]
-        build_cache(records, self.encoder, self.cache)
+        build_cache(records, self.encoder, self.cache, force=True)
         dense = Dense(records, self.policy, self.encoder, self.cache)
         hybrid = Hybrid(BM25(records, self.policy), dense)
         self.assertEqual(len(hybrid.retrieve("email")), 20)
@@ -186,7 +186,7 @@ class RetrievalTests(unittest.TestCase):
             self.assertEqual(prepared.input_ids[0], 1)
             self.assertEqual(prepared.input_ids[-1], 2)
         self.assertEqual(len(self.policy.prepare("天" * 248).input_ids), 256)
-        self.assertEqual(self.bm25.retrieve("x" * 247 + " email"), [])
+        self.assertTrue(all(h["score"] == 0 for h in self.bm25.retrieve("x" * 247 + " email")))
 
     def test_cache_content_order_ids_metadata_and_settings_invalidation(self):
         variants = [self.records[::-1]]
@@ -221,7 +221,7 @@ class RetrievalTests(unittest.TestCase):
     def test_cache_failed_rebuild_preserves_previous_cache(self):
         with patch.object(self.encoder, "encode_passages", side_effect=RuntimeError("failure")):
             with self.assertRaises(RuntimeError):
-                build_cache(self.records, self.encoder, self.cache)
+                build_cache(self.records, self.encoder, self.cache, force=True)
         self.assertEqual(load_cache(self.records, self.encoder, self.cache).shape, (4, 3))
         self.assertEqual(sorted(p.name for p in self.cache.iterdir()), ["manifest.json", "vectors.f32"])
 
@@ -232,7 +232,7 @@ class RetrievalTests(unittest.TestCase):
                     self.dense.retrieve("email")
 
     def test_empty_corpus(self):
-        build_cache([], self.encoder, self.cache)
+        build_cache([], self.encoder, self.cache, force=True)
         dense = Dense([], self.policy, self.encoder, self.cache)
         bm25 = BM25([], self.policy)
         self.assertEqual(Hybrid(bm25, dense).retrieve("email"), [])
