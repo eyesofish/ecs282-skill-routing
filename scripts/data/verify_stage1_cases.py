@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Verify Stage 1 cases, separate labels, source fidelity, and Hard-pool IDs."""
+"""Verify the fixed Stage 1 cases and gold labels against the pinned source.
+
+The check rebuilds the expected cases and gold labels from the pinned dataset
+and the fixed selection (data/config/stage1_dev_selection.json) with the same
+code that produced them, and requires the files to match exactly, apart from
+line order. It catches a case_id pointing to another task, gold labels copied
+from another task, and missing or extra tasks.
+"""
 
 from __future__ import annotations
 
@@ -8,7 +15,22 @@ import json
 import sys
 from pathlib import Path
 
-from jsonschema import Draft202012Validator
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:  # allow `python scripts/data/verify_stage1_cases.py`
+    sys.path.insert(0, str(ROOT))
+
+from jsonschema import Draft202012Validator  # noqa: E402
+
+from scripts.data.create_stage1_cases import (  # noqa: E402
+    CasePreparationError,
+    create_records,
+)
+from src.evaluation.case_ids import case_id_problem  # noqa: E402
+
+
+FORBIDDEN_CASE_FIELDS = {
+    "skill_names", "core_gt_ids", "gt_skill_ids", "relevance", "answer", "labels",
+}
 
 
 def fail(message: str) -> int:
@@ -45,25 +67,106 @@ def read_candidate_ids(path: Path) -> set[str]:
     return candidate_ids
 
 
+def keyed_by_task(records: list[dict], label: str, problems: list[str]) -> dict[str, dict]:
+    keyed: dict[str, dict] = {}
+    for record in records:
+        task_id = record.get("task_id")
+        if not isinstance(task_id, str):
+            problems.append(f"{label} record without a string task_id")
+        elif task_id in keyed:
+            problems.append(f"duplicate task_id {task_id!r} in {label}")
+        else:
+            keyed[task_id] = record
+    return keyed
+
+
+def verify_stage1(
+    cases: list[dict],
+    gold: list[dict],
+    *,
+    selection: list[str],
+    tasks: dict[str, dict],
+    relevance: dict,
+    candidate_ids: set[str],
+    case_validator: Draft202012Validator,
+    gold_validator: Draft202012Validator,
+) -> list[str]:
+    """Return every problem found; an empty list means the files are valid."""
+    problems: list[str] = []
+
+    case_ids = [case.get("case_id") for case in cases]
+    if len(case_ids) != len(set(map(str, case_ids))):
+        problems.append("duplicate case_id")
+    for case in cases:
+        for error in case_validator.iter_errors(case):
+            problems.append(f"case {case.get('case_id')!r} breaks the case schema: {error.message}")
+        leaked = FORBIDDEN_CASE_FIELDS & set(case)
+        if leaked:
+            problems.append(f"answer field {sorted(leaked)} in case {case.get('case_id')!r}")
+        problem = case_id_problem(case)
+        if problem:
+            problems.append(problem)
+    for record in gold:
+        for error in gold_validator.iter_errors(record):
+            problems.append(f"gold {record.get('task_id')!r} breaks the gold schema: {error.message}")
+
+    cases_by_task = keyed_by_task(cases, "cases", problems)
+    gold_by_task = keyed_by_task(gold, "gold", problems)
+    expected_tasks = set(selection)
+    for label, found in (("cases", set(cases_by_task)), ("gold", set(gold_by_task))):
+        missing = sorted(expected_tasks - found)
+        extra = sorted(found - expected_tasks)
+        if missing:
+            problems.append(f"{label} are missing fixed Stage 1 tasks: {missing}")
+        if extra:
+            problems.append(f"{label} contain tasks outside the fixed selection: {extra}")
+
+    try:
+        expected_cases, expected_gold, _ = create_records(
+            selection, tasks, relevance, candidate_ids
+        )
+    except CasePreparationError as error:
+        problems.append(f"cannot rebuild expected records from the source: {error}")
+        return problems
+
+    for expected in expected_cases:
+        task_id = expected["task_id"]
+        actual = cases_by_task.get(task_id)
+        if actual is not None and actual != expected:
+            fields = sorted(
+                key for key in set(actual) | set(expected) if actual.get(key) != expected.get(key)
+            )
+            problems.append(f"case for task {task_id!r} differs from the source in {fields}")
+    for expected in expected_gold:
+        task_id = expected["task_id"]
+        actual = gold_by_task.get(task_id)
+        if actual is not None and actual != expected:
+            fields = sorted(
+                key for key in set(actual) | set(expected) if actual.get(key) != expected.get(key)
+            )
+            problems.append(f"gold for task {task_id!r} differs from the source labels in {fields}")
+    return problems
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cases", type=Path, default=Path("data/stage1/dev_cases.jsonl"))
-    parser.add_argument("--gold", type=Path, default=Path("data/stage1/dev_gold.jsonl"))
+    parser.add_argument("--cases", type=Path, default=ROOT / "data/stage1/dev_cases.jsonl")
+    parser.add_argument("--gold", type=Path, default=ROOT / "data/stage1/dev_gold.jsonl")
     parser.add_argument(
-        "--tasks", type=Path, default=Path("data/raw/eval_core/tasks.jsonl")
+        "--selection", type=Path, default=ROOT / "data/config/stage1_dev_selection.json"
+    )
+    parser.add_argument("--tasks", type=Path, default=ROOT / "data/raw/eval_core/tasks.jsonl")
+    parser.add_argument(
+        "--relevance", type=Path, default=ROOT / "data/raw/eval_core/relevance.json"
     )
     parser.add_argument(
-        "--candidates",
-        type=Path,
-        default=Path("data/processed/candidates.jsonl"),
+        "--candidates", type=Path, default=ROOT / "data/processed/candidates.jsonl"
     )
     parser.add_argument(
-        "--case-schema", type=Path, default=Path("contracts/v1/case.schema.json")
+        "--case-schema", type=Path, default=ROOT / "contracts/v1/case.schema.json"
     )
     parser.add_argument(
-        "--gold-schema",
-        type=Path,
-        default=Path("contracts/v1/gold-label.schema.json"),
+        "--gold-schema", type=Path, default=ROOT / "contracts/v1/gold-label.schema.json"
     )
     return parser.parse_args()
 
@@ -73,84 +176,39 @@ def main() -> int:
     try:
         cases = read_jsonl(args.cases)
         gold = read_jsonl(args.gold)
+        selection = json.loads(args.selection.read_text("utf-8"))["task_ids"]
         tasks = {row["task_id"]: row for row in read_jsonl(args.tasks)}
+        relevance = json.loads(args.relevance.read_text("utf-8"))
         candidate_ids = read_candidate_ids(args.candidates)
-        case_validator = Draft202012Validator(
-            json.loads(args.case_schema.read_text("utf-8"))
-        )
-        gold_validator = Draft202012Validator(
-            json.loads(args.gold_schema.read_text("utf-8"))
-        )
-    except (OSError, ValueError, KeyError, json.JSONDecodeError) as error:
+        case_validator = Draft202012Validator(json.loads(args.case_schema.read_text("utf-8")))
+        gold_validator = Draft202012Validator(json.loads(args.gold_schema.read_text("utf-8")))
+    except (OSError, ValueError, KeyError, TypeError) as error:
         return fail(str(error))
 
-    if not 3 <= len(cases) <= 5:
-        return fail(f"expected 3-5 cases, found {len(cases)}")
-    if len(gold) != len(cases):
-        return fail(f"case/gold count mismatch: {len(cases)} vs {len(gold)}")
-    if len({case["case_id"] for case in cases}) != len(cases):
-        return fail("duplicate case_id")
-    if len({case["task_id"] for case in cases}) != len(cases):
-        return fail("duplicate task_id in Stage 1 cases")
+    problems = verify_stage1(
+        cases,
+        gold,
+        selection=selection,
+        tasks=tasks,
+        relevance=relevance,
+        candidate_ids=candidate_ids,
+        case_validator=case_validator,
+        gold_validator=gold_validator,
+    )
+    if problems:
+        for problem in problems:
+            print(f"FAILED: {problem}", file=sys.stderr)
+        return 1
 
-    gold_by_task = {record["task_id"]: record for record in gold}
-    if len(gold_by_task) != len(gold):
-        return fail("duplicate task_id in gold records")
-
-    forbidden_case_fields = {
-        "skill_names",
-        "core_gt_ids",
-        "gt_skill_ids",
-        "relevance",
-        "answer",
-        "labels",
-    }
-    single_count = 0
-    multi_count = 0
-    try:
-        for case in cases:
-            case_validator.validate(case)
-            if forbidden_case_fields & set(case):
-                return fail(f"answer field leaked into case {case['case_id']}")
-            if case["split"] != "dev" or case["condition_id"] != "no-history":
-                return fail(f"invalid Stage 1 condition for {case['case_id']}")
-            if case["history"] != []:
-                return fail(f"Stage 1 history is not empty for {case['case_id']}")
-            source_task = tasks.get(case["task_id"])
-            if source_task is None:
-                return fail(f"source task missing for {case['case_id']}")
-            if case["current_request"] != source_task.get("instruction_text"):
-                return fail(f"request changed for {case['case_id']}")
-
-            label = gold_by_task.get(case["task_id"])
-            if label is None:
-                return fail(f"gold record missing for {case['case_id']}")
-            gold_validator.validate(label)
-            referenced_ids = set(label["core_gt_ids"]) | set(label["relevance"])
-            missing_ids = referenced_ids - candidate_ids
-            if missing_ids:
-                return fail(
-                    f"gold IDs outside candidate pool for {case['case_id']}: "
-                    f"{sorted(missing_ids)}"
-                )
-            if len(label["core_gt_ids"]) == 1:
-                single_count += 1
-            else:
-                multi_count += 1
-    except Exception as error:
-        return fail(str(error))
-
-    if single_count == 0 or multi_count == 0:
-        return fail("selection does not include both single- and multi-core tasks")
-
+    single = sum(1 for record in gold if len(record["core_gt_ids"]) == 1)
     print("Stage 1 case/gold verification passed")
-    print(f"cases: {len(cases)}")
+    print(f"cases: {len(cases)} (the fixed selection, any line order)")
     print(f"gold records: {len(gold)}")
-    print(f"single-core tasks: {single_count}")
-    print(f"multi-core tasks: {multi_count}")
+    print(f"single-core tasks: {single}")
+    print(f"multi-core tasks: {len(gold) - single}")
     print(f"candidate IDs checked: {len(candidate_ids)}")
-    print("answer fields in cases: 0")
-    print("requests identical to source: yes")
+    print("case_id matches task and condition: yes")
+    print("cases and gold identical to records rebuilt from the source: yes")
     return 0
 
 

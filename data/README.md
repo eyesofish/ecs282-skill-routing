@@ -195,6 +195,10 @@ python scripts/data/create_stage1_cases.py
 python scripts/data/verify_stage1_cases.py
 ```
 
+The verifier rebuilds the five selected cases and their gold labels from the
+pinned source. Records must match in any line order, and each `case_id` must
+equal `<task_id>__<condition_id>__v1`.
+
 Person C reads:
 
 ```text
@@ -279,7 +283,7 @@ python scripts/integration/check_person_a_handoff.py
 
 This command verifies the dataset, candidate library, cases, label separation,
 contracts, all automated tests, and the evaluator smoke run. The current result
-is 16 passing tests and a complete 5/5 smoke evaluation.
+is 29 passing tests and a complete 5/5 smoke evaluation.
 
 It does not run Person B's real BM25 module or Person C's Go runner. The real
 team integration is complete only after C supplies actual BM25 predictions and

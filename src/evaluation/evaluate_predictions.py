@@ -5,20 +5,44 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
+from functools import lru_cache
 from pathlib import Path
 from typing import Iterable
 
+from jsonschema import Draft202012Validator
+
+from src.evaluation.case_ids import case_id_problem
 from src.evaluation.metrics import METRIC_NAMES, compute_metrics, zero_metrics
 
 
 SCHEMA_VERSION = "1.0"
-ALLOWED_STRATEGIES = {"query_only", "fixed_window", "query_rewriting"}
-ALLOWED_METHODS = {"bm25", "e5", "rrf"}
+CONTRACTS = Path(__file__).resolve().parents[2] / "contracts" / "v1"
 
 
 class EvaluationInputError(RuntimeError):
     """Raised when trusted cases, labels, or candidates are invalid."""
+
+
+@lru_cache(maxsize=None)
+def validator(name: str) -> Draft202012Validator:
+    """Validator for one public v1 contract, so the evaluator applies the same rules."""
+    schema = json.loads((CONTRACTS / f"{name}.schema.json").read_text("utf-8"))
+    return Draft202012Validator(schema)
+
+
+def schema_problem(name: str, record: dict) -> str | None:
+    errors = sorted(validator(name).iter_errors(record), key=lambda error: list(error.path))
+    if not errors:
+        return None
+    error = errors[0]
+    where = "/".join(str(part) for part in error.path) or "record"
+    return f"breaks {name} schema at {where}: {error.message}"
+
+
+def reject_constant(value: str) -> float:
+    raise ValueError(f"non-finite number {value} is not valid JSON")
 
 
 def read_jsonl(path: Path) -> Iterable[tuple[int, dict]]:
@@ -28,8 +52,8 @@ def read_jsonl(path: Path) -> Iterable[tuple[int, dict]]:
                 if not line.strip():
                     raise EvaluationInputError(f"blank line at {path}:{line_number}")
                 try:
-                    value = json.loads(line)
-                except json.JSONDecodeError as error:
+                    value = json.loads(line, parse_constant=reject_constant)
+                except ValueError as error:
                     raise EvaluationInputError(
                         f"invalid JSON at {path}:{line_number}: {error}"
                     ) from error
@@ -75,78 +99,39 @@ def validate_cases_and_gold(
 ) -> None:
     if not cases:
         raise EvaluationInputError("case file is empty")
-    for case_id, case in cases.items():
-        if case.get("schema_version") != SCHEMA_VERSION:
-            raise EvaluationInputError(f"unsupported schema_version for case {case_id}")
-        task_id = case.get("task_id")
-        if not isinstance(task_id, str) or not task_id:
-            raise EvaluationInputError(f"case {case_id} has no task_id")
-        label = gold.get(task_id)
-        if label is None:
-            raise EvaluationInputError(f"case {case_id} has no gold record")
-        if label.get("schema_version") != SCHEMA_VERSION:
-            raise EvaluationInputError(
-                f"unsupported schema_version for gold task {task_id}"
-            )
-        core_gt_ids = label.get("core_gt_ids")
-        relevance = label.get("relevance")
-        if (
-            not isinstance(core_gt_ids, list)
-            or not core_gt_ids
-            or len(core_gt_ids) != len(set(core_gt_ids))
-            or any(not isinstance(value, str) or not value for value in core_gt_ids)
-        ):
-            raise EvaluationInputError(f"invalid core_gt_ids for task {task_id}")
-        if not isinstance(relevance, dict) or not relevance:
-            raise EvaluationInputError(f"invalid relevance for task {task_id}")
-        invalid_relevance = any(
-            not isinstance(skill_id, str)
-            or not skill_id
-            or not isinstance(value, (int, float))
-            or isinstance(value, bool)
-            or value < 0
-            for skill_id, value in relevance.items()
-        )
-        if invalid_relevance:
-            raise EvaluationInputError(f"invalid relevance for task {task_id}")
-        outside_pool = (set(core_gt_ids) | set(relevance)) - pool_ids
+    for task_id, label in gold.items():
+        problem = schema_problem("gold-label", label)
+        if problem:
+            raise EvaluationInputError(f"gold record for task {task_id} {problem}")
+        if label["task_id"] != task_id:
+            raise EvaluationInputError(f"gold record keyed as {task_id} names another task")
+        if any(not math.isfinite(value) for value in label["relevance"].values()):
+            raise EvaluationInputError(f"non-finite relevance for task {task_id}")
+        outside_pool = (set(label["core_gt_ids"]) | set(label["relevance"])) - pool_ids
         if outside_pool:
             raise EvaluationInputError(
                 f"gold IDs outside candidate pool for task {task_id}: "
                 f"{sorted(outside_pool)}"
             )
+    for case_id, case in cases.items():
+        problem = schema_problem("case", case)
+        if problem:
+            raise EvaluationInputError(f"case {case_id} {problem}")
+        problem = case_id_problem(case)
+        if problem:
+            raise EvaluationInputError(problem)
+        if case["task_id"] not in gold:
+            raise EvaluationInputError(f"case {case_id} has no gold record")
 
 
 def prediction_problem(prediction: dict, pool_ids: set[str]) -> str | None:
-    if prediction.get("schema_version") != SCHEMA_VERSION:
-        return "unsupported schema_version"
-    required_strings = ("run_id", "case_id", "strategy", "method", "status")
-    for field in required_strings:
-        if not isinstance(prediction.get(field), str) or not prediction[field]:
-            return f"missing or invalid {field}"
-    if prediction["strategy"] not in ALLOWED_STRATEGIES:
-        return f"unsupported strategy {prediction['strategy']!r}"
-    if prediction["method"] not in ALLOWED_METHODS:
-        return f"unsupported method {prediction['method']!r}"
-    if prediction["status"] not in {"success", "error"}:
-        return f"unsupported status {prediction['status']!r}"
-    ranked_ids = prediction.get("ranked_skill_ids")
-    if not isinstance(ranked_ids, list) or any(
-        not isinstance(skill_id, str) or not skill_id for skill_id in ranked_ids
-    ):
-        return "ranked_skill_ids must be a list of nonempty strings"
-    if len(ranked_ids) != len(set(ranked_ids)):
-        return "ranked_skill_ids contains duplicates"
+    problem = schema_problem("prediction", prediction)
+    if problem:
+        return problem
+    ranked_ids = prediction["ranked_skill_ids"]
     unknown = sorted(set(ranked_ids) - pool_ids)
     if unknown:
         return f"ranked_skill_ids contains unknown IDs: {unknown[:5]}"
-    if prediction["status"] == "success" and not ranked_ids:
-        return "successful prediction has no ranked_skill_ids"
-    if prediction["status"] == "error":
-        if ranked_ids:
-            return "error prediction must have an empty ranking"
-        if not isinstance(prediction.get("error"), str) or not prediction["error"]:
-            return "error prediction must include an error message"
     return None
 
 
@@ -191,17 +176,20 @@ def evaluate_run(
     for case_id in unexpected_ids:
         global_errors.append(f"unexpected prediction for case_id {case_id}")
 
+    # Only schema-valid predictions name a run; an aggregate must belong to
+    # exactly one (run_id, strategy, method) configuration.
     run_configs = {
-        (
-            prediction.get("run_id"),
-            prediction.get("strategy"),
-            prediction.get("method"),
-        )
-        for case_id, prediction in prediction_by_case.items()
-        if case_id in expected_ids
+        (prediction["run_id"], prediction["strategy"], prediction["method"])
+        for prediction in predictions
+        if schema_problem("prediction", prediction) is None
     }
     if len(run_configs) > 1:
-        global_errors.append("prediction file contains multiple run configurations")
+        global_errors.append(
+            "prediction file contains multiple run configurations: "
+            + ", ".join(sorted("/".join(config) for config in run_configs))
+        )
+    elif not run_configs:
+        global_errors.append("no valid prediction names a run configuration")
 
     per_case: list[dict] = []
     metrics_for_aggregate: list[dict[str, float]] = []
@@ -258,7 +246,7 @@ def evaluate_run(
     )
     complete = incomplete_count == 0 and not global_errors
     aggregate = None
-    if complete or incomplete_policy == "zero":
+    if len(run_configs) == 1 and (complete or incomplete_policy == "zero"):
         aggregate = mean_metrics(metrics_for_aggregate)
 
     run = None
@@ -314,7 +302,11 @@ def main() -> int:
         print(f"error: {error}", file=sys.stderr)
         return 2
 
-    text = json.dumps(report, ensure_ascii=False, indent=2)
+    try:
+        text = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)
+    except ValueError as error:
+        print(f"error: report contains a non-finite number: {error}", file=sys.stderr)
+        return 2
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(text + "\n", encoding="utf-8")
@@ -322,7 +314,7 @@ def main() -> int:
         print(json.dumps({"complete": report["complete"], **report["counts"]}))
     else:
         print(text)
-    return 0 if report["complete"] or args.incomplete_policy == "zero" else 1
+    return 0 if report["complete"] or report["aggregate"] is not None else 1
 
 
 if __name__ == "__main__":

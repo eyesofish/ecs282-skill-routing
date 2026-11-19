@@ -305,6 +305,7 @@ above are implementation details that still require confirmation.
 | 2026-11-13 | Prepared Step 9 local boundary | Real integration blocked pending B's BM25 and C's runner |
 | 2026-11-13 | Expanded `data/README.md` into the Person A source-of-truth handoff README | Structure, ownership, usage, outputs, limitations, and pre-push checklist documented |
 | 2026-11-13 | Completed pre-commit project audit and cleanup | Removed unused import, streamed evaluator candidate IDs, made manifests deterministic, normalized text files to LF, and removed disposable caches/reports |
+| 2026-11-19 | Fixed #5. The Stage 1 verifier checks the five cases and labels against the source. The evaluator validates v1 inputs, rejects mismatched case IDs and mixed run configurations, and keeps NDCG finite. | 13 new handoff regression tests passed. |
 
 ## Update Rules
 

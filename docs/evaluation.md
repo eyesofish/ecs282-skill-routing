@@ -70,14 +70,34 @@ One prediction file represents one `run_id`/`strategy`/`method` configuration.
 
 Before scoring, the evaluator checks:
 
+- every case, gold record, and prediction matches its public v1 schema in
+  `contracts/v1/` (the evaluator loads those files, so the published format
+  and the scoring entry point apply the same rules). A case with any extra
+  field, such as an answer field, is rejected; a prediction that breaks the
+  schema (for example `"error": 1` or `run_id: []`) is counted as invalid;
+- every `case_id` equals `<task_id>__<condition_id>__v1`
+  (`src/evaluation/case_ids.py`). Predictions are joined by `case_id` and
+  labels by `task_id`, so a `case_id` pointing to another task would score a
+  prediction against the wrong answers; such a case file is rejected;
 - every expected `case_id` appears exactly once;
 - no unexpected cases are present;
 - successful rankings are nonempty;
 - returned IDs exist in the candidate pool;
 - returned IDs are unique and ordered;
 - error records contain explicit messages;
-- all records in the file describe one run configuration;
-- every case has valid, pool-compatible gold labels.
+- all predictions describe one (`run_id`, `strategy`, `method`)
+  configuration. A file with several configurations is never aggregated,
+  under either policy;
+- every case has valid, pool-compatible gold labels with finite grades.
+
+Malformed inputs give an error message and exit code 2, never a crash. The
+report is strict JSON (no `NaN` or `Infinity`); NDCG divides all grades by the
+largest grade before summing, which leaves the value unchanged and keeps it
+finite for very large grades.
+
+Before formal Stage 1 scoring, run `python scripts/data/verify_stage1_cases.py`.
+It rebuilds the five selected cases and their gold labels from the pinned
+source and checks that the supplied records match, in any line order.
 
 The default `--incomplete-policy error` does not aggregate an incomplete run and
 returns a nonzero exit code. This prevents missing or failed cases from silently
