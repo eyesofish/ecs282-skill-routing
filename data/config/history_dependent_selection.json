@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0",
+  "artifact": "history-dependent-selection-policy",
+  "source_split": "test",
+  "count": 20,
+  "max_request_words": 180,
+  "order_key": "282:dependent:",
+  "selection_method": "Test tasks whose original request has at most max_request_words whitespace-separated words, ordered by SHA-256(order_key + task_id); the first `count` are used.",
+  "notes": [
+    "The proposal fixes 20 dependent requests from held-out (test) tasks but not how to pick them.",
+    "Short requests can be made history-dependent by removing a few explicit details, and leave room for history in the 256-token retrieval budget.",
+    "Selection uses only request text and a fixed hash order. No gold labels or retrieval results were used.",
+    "Gold labels of the selected tasks are unchanged; the evaluator reuses data/stage2/test_gold.jsonl."
+  ]
+}

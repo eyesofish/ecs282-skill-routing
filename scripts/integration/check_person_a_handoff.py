@@ -43,6 +43,10 @@ def main() -> int:
         [python, "-m", "scripts.data.verify_stage2_base"],
     )
     run(
+        "History-dependent diagnostic requests",
+        [python, "-m", "scripts.data.verify_history_dependent_requests"],
+    )
+    run(
         "Automated tests",
         [python, "-m", "unittest", "discover", "-s", "tests", "-v"],
     )

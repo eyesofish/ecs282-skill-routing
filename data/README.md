@@ -26,6 +26,8 @@ you need.** This file is the detailed reference for Person A.
 | `stage2/{dev,test}_fact_cards.jsonl` | Request-only facts used to write histories | `create_fact_cards.py` | `verify_stage2_base.py` | Yes |
 | `config/history_generation_v1.json` | Active history-generation config (`history-generation-v3.3`) | hand-written | `verify_history_generation_config.py` | Yes |
 | `stage2/provisional/dev15_v3.3_*` | **Provisional** 105 dev cases with histories, metadata, verification report (development only; see its README) | `notebooks/stage2_dev15_two_gpu_kaggle.ipynb` | Kaggle verifier report | Yes |
+| `config/history_dependent_selection.json` | Selection policy for the 20 dependent requests | hand-written | `verify_history_dependent_requests.py` | Yes |
+| `stage2/history_dependent_requests.jsonl` | 20 history-dependent requests: rewritten request, removed details, blocked terms, review status (see `docs/history_dependent_requests.md`) | hand-written | `verify_history_dependent_requests.py` | Yes |
 | `stage2/test_cases.jsonl` *(coming)* | 420 test cases with histories | `generate_histories.py` (Kaggle) | `verify_stage2_histories.py` | Yes, after acceptance |
 | `stage2/history_metadata.jsonl` *(coming)* | Lengths, model, prompt version, timing (Person A only) | `generate_histories.py` | `verify_stage2_histories.py` | Yes, after acceptance |
 | `stage2/work/` | Generation checkpoints | `generate_histories.py` | — | No |
@@ -68,7 +70,8 @@ python scripts/integration/check_person_a_handoff.py
 ```
 
 This runs, in order: candidate library, Stage 1 cases and gold, split,
-history config, Stage 2 base artifacts (including fact cards), all unit tests,
+history config, Stage 2 base artifacts (including fact cards), the 20
+dependent requests, all unit tests,
 and an evaluator smoke run. Expected candidate library identity:
 
 ```text

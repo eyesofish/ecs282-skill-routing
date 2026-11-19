@@ -251,12 +251,12 @@ count as done only after they pass on the real formal artifact.
 
 ### 13. Create 20 History-Dependent Requests
 
-- [ ] Select held-out source tasks without changing their gold labels.
-- [ ] Replace required details with references such as "do the same."
-- [ ] Ensure every nonempty history contains the required missing information.
+- [x] Select held-out source tasks without changing their gold labels (fixed policy: test tasks with requests of at most 180 words, SHA-256 order, first 20).
+- [x] Replace required details with references such as "do the same" (`data/stage2/history_dependent_requests.jsonl`; removed details copied exactly from the original).
+- [ ] Ensure every nonempty history contains the required missing information (needs a generator option; planned with v3.4).
 - [ ] Preserve No History as an intentionally underspecified diagnostic case.
-- [ ] Manually review all 20 dependent requests.
-- [ ] Keep this diagnostic subset separate from the 420 main cases.
+- [x] Manually review all 20 dependent requests (assisted review 2026-11-18: 10 accepted, 10 revised; sheet: `docs/reviews/history_dependent_requests_review.md`).
+- [x] Keep this diagnostic subset separate from the 420 main cases.
 
 ### 14. Run Full Evaluation
 
@@ -346,3 +346,5 @@ When completing work:
 4. Mark blocked items with `[!]` and describe the blocking decision.
 5. Do not mark team integration complete until all three modules run together.
 | 2026-11-18 | Repository cleanup: review records moved to `docs/reviews/`; five-task pilot section removed from the main notebook (replaced by the 15-dev-task notebook); provisional dev cases, metadata, and verification report added under `data/stage2/provisional/` with a README on purpose and known problems; README, data README, runbook, and history-generation status updated | Handoff checker and unit tests |
+| 2026-11-18 | Drafted the 20 history-dependent requests: selection policy, records with exact removed details and blocked terms, verifier (also in the handoff checker), review sheet, and method doc `docs/history_dependent_requests.md`. Condition matrix still a team decision | `verify_history_dependent_requests` passes; 10 new unit tests |
+| 2026-11-18 | Reviewed all 20 dependent requests (assisted, at Person A's request): 10 accepted, 10 revised to remove wording that still revealed the task type; leaking words added to `blocked_terms` | `verify_history_dependent_requests --require-reviewed` passes |
