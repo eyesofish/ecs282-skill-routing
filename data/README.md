@@ -25,6 +25,7 @@ you need.** This file is the detailed reference for Person A.
 | `stage2/{dev_,}unrelated_donors.json` | Fixed donor task for every Unrelated history | `create_stage2_base.py` | `verify_stage2_base.py` | Yes |
 | `stage2/{dev,test}_fact_cards.jsonl` | Request-only facts used to write histories | `create_fact_cards.py` | `verify_stage2_base.py` | Yes |
 | `config/history_generation_v1.json` | Active history-generation config (`history-generation-v3.3`) | hand-written | `verify_history_generation_config.py` | Yes |
+| `stage2/provisional/dev15_v3.3_*` | **Provisional** 105 dev cases with histories, metadata, verification report (development only; see its README) | `notebooks/stage2_dev15_two_gpu_kaggle.ipynb` | Kaggle verifier report | Yes |
 | `stage2/test_cases.jsonl` *(coming)* | 420 test cases with histories | `generate_histories.py` (Kaggle) | `verify_stage2_histories.py` | Yes, after acceptance |
 | `stage2/history_metadata.jsonl` *(coming)* | Lengths, model, prompt version, timing (Person A only) | `generate_histories.py` | `verify_stage2_histories.py` | Yes, after acceptance |
 | `stage2/work/` | Generation checkpoints | `generate_histories.py` | — | No |
@@ -81,8 +82,9 @@ scores 1.0 on purpose. It only tests the interface. Never report it as a result.
 ## Conversation Histories
 
 How histories are generated: `docs/history_generation.md`. How to run it on a
-Kaggle GPU: `docs/kaggle_history_runbook.md`. Review records:
-`docs/stage2_pilot_2026-11-14.md` and `docs/stage2_smoke_v3_review.md`.
+Kaggle GPU: `docs/kaggle_history_runbook.md`. Review records: `docs/reviews/`.
+Provisional dev cases and their known problems:
+`stage2/provisional/README.md`.
 
 Package the files Kaggle needs:
 

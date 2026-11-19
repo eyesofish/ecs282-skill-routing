@@ -9,7 +9,7 @@ Only the active version is kept in the working tree.
 | v1 | Removed. Produced invalid JSON | In Git history up to commit `d4f8ed1` |
 
 How the v3 prompt and skeleton are used: `docs/history_generation.md`.
-Why v1 and v2 were retired: `docs/stage2_pilot_2026-11-14.md`.
+Why v1 and v2 were retired: `docs/reviews/v2_pilot_2026-11-14.md`.
 
 After the configuration is frozen, any prompt change needs a new `config_id`
 in `data/config/history_generation_v1.json` and a full regeneration.

@@ -26,7 +26,8 @@ Persons B and C use it.
 | Task split (15 dev / 60 test) | `data/splits/dev_test_split.json` | ✅ Ready |
 | Data formats (schemas + examples) | `contracts/v1/` | ✅ Ready |
 | Evaluator (Hit@1, Hit@5, MRR@20, NDCG@10) | `src/evaluation/` | ✅ Ready |
-| **420 test cases with histories** (60 tasks × 7 conditions) | will be `data/stage2/test_cases.jsonl` | 🔄 In progress (generator v3.3 under review; see §6) |
+| **Provisional** 105 dev cases with histories (15 tasks × 7 conditions) | `data/stage2/provisional/dev15_v3.3_cases.jsonl` | ⚠️ Ready for development only (see §4 and its README) |
+| **420 test cases with histories** (60 tasks × 7 conditions) | will be `data/stage2/test_cases.jsonl` | 🔄 In progress (final generator not chosen yet; see §6) |
 | 20 history-dependent diagnostic requests | — | ⬜ Not started |
 
 The 420-case file will have **exactly the same format** as the no-history
@@ -109,10 +110,17 @@ tokenizer) is applied to the query text that Person C sends you.
 |---|---|---|
 | `data/stage1/dev_cases.jsonl` | 5 | First end-to-end integration test |
 | `data/stage2/dev_no_history_cases.jsonl` | 15 | Prompt development for the rewriter (dev tasks only) |
+| `data/stage2/provisional/dev15_v3.3_cases.jsonl` | 105 | **Provisional.** Build and debug Fixed Window and Query Rewriting on all 7 conditions now. Never report results on it |
 | `data/stage2/test_no_history_cases.jsonl` | 60 | No History condition of the final experiment |
 | `data/stage2/test_cases.jsonl` *(coming)* | 420 | Final experiment: No History + Related/Unrelated × 500/2,000/4,000 tokens |
 
 Never tune prompts or settings on test cases.
+
+The provisional file has exactly the final format, but its histories come from
+a generator that is not final (Qwen2.5-3B, v3.3). Some user turns contain
+prompt artifacts such as "Sure, here's a revised draft…". It will be replaced.
+Details and known problems: `data/stage2/provisional/README.md`. Read only the
+`*_cases.jsonl` file; the metadata and verification files are for Person A.
 
 Each line is one case (`contracts/v1/case.schema.json`):
 
@@ -207,14 +215,18 @@ skeleton and from facts copied from the task request. Every turn is
 automatically checked and rewritten if it fails. Lengths are 500 / 2,000 /
 4,000 Qwen tokens (±5%).
 
-- Version v3.3 passes all automated checks on 2 dev tasks.
-- Manual review still found contradictions with the task (3d-scan task),
-  prompt-related "meta" sentences, and topic circling in 4,000-token histories.
-- Next: fix the prompt issues (v3.4) and compare with a larger model
-  (Qwen2.5-7B, 4-bit).
+- v3.3 generated all 15 dev tasks (90 histories, 2026-11-18). Every automated
+  check passes. These are the provisional cases in
+  `data/stage2/provisional/`.
+- Manual review still finds problems: prompt meta-talk in 13 of 90 histories,
+  user turns that open with "Sure," or speak like the assistant, and occasional
+  contradictions of task facts. So v3.3 is not the final generator.
+- Next (at the end of the project): fix these issues (v3.4), add an API model
+  backend (e.g. DeepSeek), compare models on the dev tasks, freeze the
+  configuration, then generate the 420 test cases (about 7 hours on two T4s).
 
-Details: `docs/history_generation.md` (method) and
-`docs/stage2_smoke_v3_review.md` (review results).
+Details: `docs/history_generation.md` (method),
+`docs/reviews/` (review records), `data/stage2/provisional/README.md`.
 
 ---
 
@@ -230,9 +242,12 @@ data/
   splits/                15 dev / 60 test task split
   stage1/                5 integration cases + their gold labels
   stage2/                No History cases, gold labels, donor pairs, fact cards
-docs/                    Method, evaluation, Kaggle runbook, review records
+    provisional/         Temporary dev cases with histories (v3.3), for development only
+docs/                    Method, evaluation, Kaggle runbook
+  reviews/               Review records of every generator run
 examples/                load_candidates.py (for B), smoke predictions (test fixture)
-notebooks/               Kaggle GPU notebook for history generation
+notebooks/               Kaggle GPU notebooks: main pipeline (smoke test, formal
+                         test run) and the 15-dev-task run on two T4s
 prompts/history/v3/      Active history-generation prompt + skeleton
 scripts/data/            Build and verify every data artifact
 scripts/integration/     check_person_a_handoff.py (runs all Person A checks)
@@ -249,7 +264,8 @@ PERSON_A_PROGRESS.md     Checklist and dated work log
 | `data/README.md` | see how every data file is built and verified |
 | `docs/history_generation.md` | understand how histories are generated |
 | `docs/kaggle_history_runbook.md` | run history generation on Kaggle |
-| `docs/stage2_pilot_2026-11-14.md`, `docs/stage2_smoke_v3_review.md` | see what failed in earlier generator versions and why |
+| `docs/reviews/` | see what failed in each generator run and why |
+| `data/stage2/provisional/README.md` | know what the provisional dev cases are for and their known problems |
 | `PERSON_A_PROGRESS.md` | see Person A's checklist and log |
 
 ## 9. Checks

@@ -2,7 +2,7 @@
 """Clean and quality-check synthetic history turns (history-generation v3).
 
 Every rule here comes from a concrete failure in the 2026-11-14 Kaggle pilot
-(see docs/stage2_pilot_2026-11-14.md). The same functions run inside the
+(see docs/reviews/v2_pilot_2026-11-14.md). The same functions run inside the
 generator (to reject and rewrite a bad turn) and inside the final verifier
 (to reject a bad history that somehow reached a checkpoint).
 """

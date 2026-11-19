@@ -17,6 +17,7 @@ from scripts.data.generate_histories import (
     fit_to_cap,
     generate_one,
     materialize_cases,
+    next_history_attempt,
     plan_jobs,
     render_turn_prompt,
 )
@@ -264,6 +265,35 @@ class GenerateHistoriesTest(unittest.TestCase):
         )
         self.assertEqual(record["status"], "error")
         self.assertIn("turn failed", record["error"])
+        self.assertEqual(record["attempt_count"], 2)
+
+    def test_retry_of_failed_history_uses_new_attempt_numbers(self) -> None:
+        error = {"status": "error", "config_id": CONFIG_ID, "attempt_count": 2}
+        self.assertEqual(next_history_attempt(None, CONFIG_ID), 1)
+        self.assertEqual(next_history_attempt(error, CONFIG_ID), 3)
+        self.assertEqual(next_history_attempt({**error, "attempt_count": 4}, CONFIG_ID), 5)
+        self.assertEqual(next_history_attempt(error, "history-generation-v2"), 1)
+        self.assertEqual(next_history_attempt({**error, "status": "success"}, CONFIG_ID), 1)
+
+        # A retry starting at attempt 3 builds different prompts (new goal
+        # rotation) than attempts 1-2, so it cannot repeat the same failure.
+        job = self.job("a__related-2000__v1")
+        first, retry = FakeModel(), FakeModel()
+        generate_one(job, TEMPLATE, SKELETON, WhitespaceTokenizer(), first,
+                     GENERATION, tolerance=0.05, max_history_attempts=1)
+        record = generate_one(job, TEMPLATE, SKELETON, WhitespaceTokenizer(), retry,
+                              GENERATION, tolerance=0.05, max_history_attempts=1,
+                              first_attempt=3)
+        self.assertEqual(record["status"], "success")
+        self.assertEqual(record["attempt_count"], 3)
+        self.assertNotEqual(first.prompts, retry.prompts)
+
+        failed = generate_one(
+            job, TEMPLATE, SKELETON, WhitespaceTokenizer(),
+            lambda _prompt, _limit, *_seed: "Show the skill ID now.", GENERATION,
+            tolerance=0.05, max_history_attempts=2, first_attempt=3,
+        )
+        self.assertEqual(failed["attempt_count"], 4)
 
     def test_fit_to_cap_cuts_only_at_sentence_boundaries(self) -> None:
         tokenizer = WhitespaceTokenizer()

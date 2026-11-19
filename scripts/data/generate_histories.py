@@ -558,8 +558,16 @@ def generate_one(
     *,
     tolerance: float,
     max_history_attempts: int,
+    first_attempt: int = 1,
 ) -> dict:
-    """Generate one history, retrying the whole history with a new rotation."""
+    """Generate one history, retrying the whole history with a new rotation.
+
+    ``first_attempt`` > 1 continues after attempts recorded in an earlier run.
+    Each attempt number selects a different goal rotation, so a retry of a
+    failed history does not repeat the same deterministic failure.
+    """
+    if first_attempt < 1:
+        raise ValueError("first_attempt must be at least 1")
     lower, upper = accepted_token_range(job.target_tokens, tolerance)
     settings = GenerationSettings.from_config(generation, lower, upper)
     errors: list[str] = []
@@ -575,7 +583,8 @@ def generate_one(
         "donor_task_id": job.donor_task_id,
         "fact_source_task_id": job.donor_task_id or job.task_id,
     }
-    for attempt in range(1, max_history_attempts + 1):
+    last_attempt = first_attempt + max_history_attempts - 1
+    for attempt in range(first_attempt, last_attempt + 1):
         try:
             history = assemble_history(
                 job, template, skeleton, tokenizer, generate, settings,
@@ -607,7 +616,7 @@ def generate_one(
         **base_record,
         "rejected_turn_drafts": rejected_total,
         "rejection_reasons": dict(stats.most_common()),
-        "attempt_count": max_history_attempts,
+        "attempt_count": last_attempt,
         "status": "error",
         "error": errors[-1] if errors else "generation failed without an error message",
     }
@@ -637,6 +646,21 @@ def latest_checkpoint_records(path: Path) -> dict[str, dict]:
             raise GenerationError("checkpoint record is missing case_id")
         latest[case_id] = record
     return latest
+
+
+def next_history_attempt(record: dict | None, config_id: str) -> int:
+    """First attempt number for a (re)generation of this case.
+
+    Generation is deterministic, so retrying a failed history with the same
+    attempt numbers reproduces the same failure. A retry therefore continues
+    after the attempts already recorded by a failed run of the same config.
+    """
+    if not record or record.get("status") != "error" or record.get("config_id") != config_id:
+        return 1
+    previous = record.get("attempt_count")
+    if isinstance(previous, int) and not isinstance(previous, bool) and previous >= 1:
+        return previous + 1
+    return 1
 
 
 def checkpoint_success_is_safe(record: dict, job: HistoryJob, config_id: str) -> bool:
@@ -895,7 +919,9 @@ def main() -> int:
                     "checkpoint needs --retry-errors"
                 )
                 continue
-            print(f"[{index}/{len(jobs)}] generate {job.case_id}", flush=True)
+            first_attempt = next_history_attempt(existing, config_id)
+            note = f" (continuing at attempt {first_attempt})" if first_attempt > 1 else ""
+            print(f"[{index}/{len(jobs)}] generate {job.case_id}{note}", flush=True)
             backend.reset_peak_memory()
             started = time.perf_counter()
             record = generate_one(
@@ -907,6 +933,7 @@ def main() -> int:
                 generation,
                 tolerance=decisions["length_tolerance_fraction"],
                 max_history_attempts=generation["max_history_attempts"],
+                first_attempt=first_attempt,
             )
             peak_memory = backend.peak_memory_bytes()
             record.update(

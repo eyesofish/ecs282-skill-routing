@@ -9,7 +9,7 @@ proposal requires from the choices Person A made to implement it.
 - Code: `scripts/data/generate_histories.py`, `scripts/data/history_quality.py`,
   `scripts/data/create_fact_cards.py`
 - Prompts: `prompts/history/v3/turn.md` and `prompts/history/v3/skeleton.json`
-- Why v3 exists: `docs/stage2_pilot_2026-11-14.md` (the v2 pilot failed review)
+- Why v3 exists: `docs/reviews/v2_pilot_2026-11-14.md` (the v2 pilot failed review)
 
 ## 1. What the Proposal Requires
 
@@ -251,7 +251,7 @@ All values are in `data/config/history_generation_v1.json` → `generation`.
 | `length_tolerance_fraction` | 0.05 | ±5% around each target |
 | `seed` | 282 | Recorded for completeness; greedy decoding does not sample |
 
-Change these only on dev tasks. After the five-task pilot is accepted, freeze
+Change these only on dev tasks. After the dev-task histories pass manual review, freeze
 the config. Any later change requires a new `config_id` and a full regeneration.
 
 ## 5. Why Qwen2.5-3B and Its Tokenizer
@@ -294,30 +294,41 @@ GPU generation itself runs on Kaggle; see `docs/kaggle_history_runbook.md`.
 |---|---|---|---|
 | history-generation-v3 | 2026-11-14 | First v3 design | Replaced v2 after its pilot failed review |
 | history-generation-v3.1 | 2026-11-14 | User/assistant floors 40/60 → 15/40 tokens; "too short" only below half the target; `max_turns` 60 → 120; rejection reasons recorded in metadata and the log | First Kaggle run: Qwen writes ~20–35-token user questions, so every 500-token history failed with "too short" and the 2,000-token history needed 15 rewrites; 4,000-token histories would have hit the 60-message limit |
-| history-generation-v3.2 | 2026-11-14 | User turns must be questions (checked); assistant must correct conflicts with the notes; 12 question-form user goals; shuffled goal × fact schedule; summaries every 8th assistant turn; near-duplicate user-question check; fact cards keep `__init__` and file-name context | v3.1 smoke test passed the automated checks but failed manual review: user-proposed methods contradicted the task and the assistant agreed, the same questions recurred every ~6 turns, and a fact-card bug produced `init` (see `docs/stage2_smoke_v3_review.md`) |
+| history-generation-v3.2 | 2026-11-14 | User turns must be questions (checked); assistant must correct conflicts with the notes; 12 question-form user goals; shuffled goal × fact schedule; summaries every 8th assistant turn; near-duplicate user-question check; fact cards keep `__init__` and file-name context | v3.1 smoke test passed the automated checks but failed manual review: user-proposed methods contradicted the task and the assistant agreed, the same questions recurred every ~6 turns, and a fact-card bug produced `init` (see `docs/reviews/v3_smoke_tests_2026-11-14.md`) |
 | history-generation-v3.3 | 2026-11-14 | Copy check 8 → 10 consecutive words; user turns may be polite requests as well as questions; rewrites use seeded sampling (temperature 0.7, top_p 0.9); 4 drafts per turn | v3.2 Kaggle run, stopped after 2 of 12 histories: `related-2000` failed because one assistant turn was rejected 3 times for the 8-word technical phrase "identify the largest connected component by filtering out"; 8 "must ask a question" rejections for "Could you explain …." turns; greedy rewrites repeated the rejected draft |
+
+**Retry fix (2026-11-16, same `config_id`).** In the 15-dev-task run, 88 of
+90 histories succeeded. The other two (`exoplanet-detection-period__unrelated-4000`,
+`spring-boot-jakarta-migration__related-4000`) failed again with the identical
+error in every `--retry-errors` round, because a retry reused attempt numbers
+1–2 and therefore the same goal rotations and sampling seeds. A retry now
+continues after the attempts recorded in the checkpoint (attempts 3–4, then
+5–6, …), which gives new rotations. Histories that succeed on their first run
+are generated exactly as before, so the `config_id` is unchanged.
+`attempt_count` in the metadata can therefore exceed `max_history_attempts`.
 
 Each `config_id` change invalidates checkpoints from older versions. They are
 regenerated automatically and never mixed with new ones.
 
-## 8. Current Status (2026-11-14)
+## 8. Current Status (2026-11-18)
 
 - Done (local, no GPU): fact cards for all 75 tasks, the v3.3 generator,
-  quality checks, verifier, config verifier, notebook, and bundle builder. All
-  58 unit tests pass, including regression tests for every problem found in
-  the v2 pilot, the v3.1 review, and the v3.2 run.
-- The v3.1 two-task smoke test ran on Kaggle (12/12 histories passed the
-  automated checks) but failed manual review. The details are in
-  `docs/stage2_smoke_v3_review.md`. The v3.2 rerun was stopped after 2 of 12
-  histories (see v3.3 in the version history).
-- The v3.3 smoke test passed all automated checks with no whole-history
-  retries, but manual review did not accept it. 3d-scan Related 2000/4000
-  still contradict task facts, and 3 histories contain rewrite meta-talk
-  ("Sure, here's a revised draft…"). See the v3.3 section of
-  `docs/stage2_smoke_v3_review.md`.
-- Next (not yet implemented): v3.4 prompt and check fixes, then a 3B vs.
-  Qwen2.5-7B (4-bit) comparison on the same 2 dev tasks, then the five-task
-  pilot.
+  quality checks, verifier, config verifier, two Kaggle notebooks, and the
+  bundle builder. All 59 unit tests pass, including regression tests for every
+  problem found so far.
+- v3.1 and v3.3 two-task smoke tests passed the automated checks but failed
+  manual review (`docs/reviews/v3_smoke_tests_2026-11-14.md`).
+- **15-dev-task run (2026-11-18, two T4s):** 90/90 histories, every automated
+  check passes, 3.55 GPU hours. This replaces the planned five-task pilot and
+  gives the runtime estimate for the test run (about 14 GPU hours, about
+  7 hours on two T4s). The output is kept as **provisional** development data
+  in `data/stage2/provisional/` with a list of known problems: rewrite
+  meta-talk in 13/90 histories, user turns opening with "Sure," (13%), user
+  turns speaking like the assistant, and occasional contradictions.
+- Next (planned for the end of the project, after the evaluation pipeline
+  works): v3.4 fixes for these problems, an API model backend, a model
+  comparison on the dev tasks with blind review, a frozen configuration, and
+  then the 420 test cases.
 
 ## 9. Design Properties to Report
 

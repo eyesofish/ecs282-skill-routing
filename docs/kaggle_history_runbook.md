@@ -9,12 +9,11 @@ There are four GPU phases. Do not start a phase until the previous one passes.
 | Phase | Tasks | Histories | Purpose | Expected GPU time* |
 |---|---|---|---|---|
 | A. Smoke test | 2 dev | 12 | Does v3 produce clean text? | ~0.5 h |
-| B. Pilot | 5 dev | 30 | Proposal's 30-request pilot: runtime/memory | ~1.2 h (incl. A) |
-| C. Formal batches | 60 test | 360 | The real dataset, 3 × 20 tasks | ~4–5 h per batch |
+| B. Dev run | 15 dev | 90 | Runtime/memory measurement and provisional dev data (`notebooks/stage2_dev15_two_gpu_kaggle.ipynb`) | 3.55 GPU-h, ~1.8 h on two T4s (measured, v3.3) |
+| C. Formal batches | 60 test | 360 | The real dataset | ~14 GPU-h, ~7 h on two T4s (estimated from B) |
 | D. Finalize | – | 420 cases | Combine and verify; no model | minutes |
 
-\*Rough estimates from the v2 pilot speed (~14 generated tokens/s on a T4).
-Phase B measures the real numbers. One Kaggle session lasts at most 12 hours,
+\*Phase A is a rough estimate. Phase B was measured on 2026-11-18. One Kaggle session lasts at most 12 hours,
 and the weekly GPU quota is about 30 hours.
 
 ## 0. Prepare on Your Computer (every time code/prompts/config change)
@@ -83,7 +82,7 @@ retried, and successes are skipped.
 
 Automated checks cannot judge meaning. Run section 2 of the notebook, read
 **all 12 histories**, and record the results in a table like this one (save it
-as `docs/stage2_smoke_v3_review.md`):
+as `docs/reviews/v3_smoke_tests_2026-11-14.md`):
 
 | case_id | Pass? | Notes |
 |---|---|---|
@@ -105,28 +104,50 @@ A history **passes** only if every answer below is "yes":
 
 Decision:
 
-- **All 12 pass** → go to Phase B.
+- **All 12 pass** → go to Phase B (15-dev-task run).
 - **Some fail** → describe the pattern in the review file. Change the prompt,
   skeleton, or checks **on your computer**, bump `config_id` (for example to
   `history-generation-v3.4`), and add a regression test for the failure. Then
   rebuild the bundle and rerun Phase A from a **new** checkpoint (delete the
   old `smoke_v3_*` files or use a new prefix).
 
-## 3. Phase B — Five-Task Pilot (Proposal's 30-Request Pilot)
+## 3. Phase B — 15 Dev Tasks on Two GPUs
 
-Set `RUN_PILOT = True` in section 3 and run it. It copies the smoke-test
-checkpoint, so the first two tasks are reused, and generates the remaining 3
-tasks. It prints:
+The five-task pilot in the main notebook was replaced by this run. It
+measures runtime and memory (the proposal's pilot) and produces dev data.
+Freeze the configuration only after its histories pass manual review: no
+further changes to the config, prompts, skeleton, quality rules, or fact
+cards. Commit this frozen state before Phase C.
 
-```text
-histories: 30, GPU hours: X, estimated hours for 60 test tasks: Y, peak GPU memory: Z GB
-```
+### Provisional 15-dev-task run on two GPUs (`notebooks/stage2_dev15_two_gpu_kaggle.ipynb`)
 
-Record X, Y, and Z in `PERSON_A_PROGRESS.md`. Review at least one Related and
-one Unrelated history at each length from the three new tasks, using the same
-checklist. If they pass, **freeze the configuration**: no further changes to
-the config, prompts, skeleton, quality rules, or fact cards. Commit this frozen
-state before Phase C.
+Produces provisional histories for all 15 dev tasks (90 histories, 105 cases)
+so Person C can develop Fixed Window and Query Rewriting before the final
+model is chosen. It does not replace the review above.
+
+1. Import the notebook. Settings → Accelerator → **GPU T4 ×2**, Internet on,
+   Add Input → the bundle dataset.
+2. Optional: list earlier checkpoints (for example `smoke_v3_checkpoint.jsonl`)
+   in `RESUME_FROM`. Successful histories with the same `config_id` are reused.
+3. Run all cells. Two generator processes run at the same time, one per GPU
+   (tasks 1–8 on GPU 0, tasks 9–15 on GPU 1), each with its own checkpoint.
+   The model is not split across GPUs: one 3B model fits on one T4, and
+   splitting it would be slower. Expect about half the single-GPU time.
+4. Run it with **Save Version → Save & Run All** so it continues in the
+   background and the outputs are saved with the version. An interactive
+   session that ends (closed browser, idle timeout) deletes
+   `/kaggle/working`, including the checkpoints. Failed histories are retried
+   automatically (up to `MAX_ROUNDS` rounds), and no cell raises, so the run
+   always reaches the download cell. If section 2 reports NOT COMPLETE,
+   attach the downloaded shard checkpoints through `RESUME_FROM` and run again.
+   Each retry continues with new attempt numbers (a new goal rotation), so it
+   does not repeat the same failure.
+5. Section 3 merges the two checkpoints and runs the strict verifier
+   (`--expected-tasks 15`). Section 5 counts known meta-talk sentences.
+6. Give only `dev15_v3_cases.jsonl` to Person C, labeled provisional. Never
+   report results computed on it.
+
+The same two-process approach can be used later for the formal test run.
 
 ## 4. Phase C — Formal Test Generation (Three Sessions)
 
