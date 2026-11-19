@@ -29,16 +29,17 @@ def prediction(
 class EvaluatorTest(unittest.TestCase):
     def setUp(self) -> None:
         self.cases = {
-            "case-a": {
+            case_id: {
                 "schema_version": "1.0",
-                "case_id": "case-a",
-                "task_id": "task-a",
-            },
-            "case-b": {
-                "schema_version": "1.0",
-                "case_id": "case-b",
-                "task_id": "task-b",
-            },
+                "case_id": case_id,
+                "task_id": task_id,
+                "split": "dev",
+                "condition_id": "no-history",
+                "current_request": f"Request for {task_id}",
+                "history": [],
+            }
+            for case_id, task_id in (("task-a__no-history__v1", "task-a"),
+                                     ("task-b__no-history__v1", "task-b"))
         }
         self.gold = {
             "task-a": {
@@ -60,7 +61,7 @@ class EvaluatorTest(unittest.TestCase):
         report = evaluate_run(
             self.cases,
             self.gold,
-            [prediction("case-a", ["skill-a"]), prediction("case-b", ["other"])],
+            [prediction("task-a__no-history__v1", ["skill-a"]), prediction("task-b__no-history__v1", ["other"])],
             self.pool_ids,
         )
         self.assertTrue(report["complete"])
@@ -72,7 +73,7 @@ class EvaluatorTest(unittest.TestCase):
         report = evaluate_run(
             self.cases,
             self.gold,
-            [prediction("case-a", ["skill-a"])],
+            [prediction("task-a__no-history__v1", ["skill-a"])],
             self.pool_ids,
         )
         self.assertFalse(report["complete"])
@@ -84,8 +85,8 @@ class EvaluatorTest(unittest.TestCase):
             self.cases,
             self.gold,
             [
-                prediction("case-a", ["skill-a"]),
-                prediction("case-b", status="error", error="retrieval failed"),
+                prediction("task-a__no-history__v1", ["skill-a"]),
+                prediction("task-b__no-history__v1", status="error", error="retrieval failed"),
             ],
             self.pool_ids,
             incomplete_policy="zero",
@@ -99,8 +100,8 @@ class EvaluatorTest(unittest.TestCase):
             self.cases,
             self.gold,
             [
-                prediction("case-a", ["skill-a"]),
-                prediction("case-b", status="error", error="retrieval failed"),
+                prediction("task-a__no-history__v1", ["skill-a"]),
+                prediction("task-b__no-history__v1", status="error", error="retrieval failed"),
             ],
             self.pool_ids,
         )
@@ -114,8 +115,8 @@ class EvaluatorTest(unittest.TestCase):
             self.cases,
             self.gold,
             [
-                prediction("case-a", ["skill-a", "skill-a"]),
-                prediction("case-b", ["skill-b"]),
+                prediction("task-a__no-history__v1", ["skill-a", "skill-a"]),
+                prediction("task-b__no-history__v1", ["skill-b"]),
             ],
             self.pool_ids,
         )
@@ -126,8 +127,8 @@ class EvaluatorTest(unittest.TestCase):
             self.cases,
             self.gold,
             [
-                prediction("case-a", ["unknown"]),
-                prediction("case-b", ["skill-b"]),
+                prediction("task-a__no-history__v1", ["unknown"]),
+                prediction("task-b__no-history__v1", ["skill-b"]),
             ],
             self.pool_ids,
         )

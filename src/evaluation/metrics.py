@@ -29,8 +29,14 @@ def dcg_at_k(relevances: list[float], k: int) -> float:
 def ndcg_at_k(
     ranked_ids: list[str], relevance: dict[str, float], k: int
 ) -> float:
-    observed = [float(relevance.get(skill_id, 0.0)) for skill_id in ranked_ids]
-    ideal = sorted((float(value) for value in relevance.values()), reverse=True)
+    # NDCG does not change when every grade is divided by the same number.
+    # Dividing by the largest grade keeps the sums finite even for grades close
+    # to the float limit (two grades of 1.7e308 would otherwise give inf / inf).
+    scale = max((float(value) for value in relevance.values()), default=0.0)
+    if scale <= 0:
+        return 0.0
+    observed = [float(relevance.get(skill_id, 0.0)) / scale for skill_id in ranked_ids]
+    ideal = sorted((float(value) / scale for value in relevance.values()), reverse=True)
     ideal_dcg = dcg_at_k(ideal, k)
     return dcg_at_k(observed, k) / ideal_dcg if ideal_dcg > 0 else 0.0
 

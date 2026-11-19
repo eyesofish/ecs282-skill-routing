@@ -10,7 +10,14 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 
 from scripts.data.create_fact_cards import FactCardError, validate_fact_cards
-from scripts.data.create_stage1_cases import CasePreparationError, read_json, read_tasks
+from scripts.data.create_stage1_cases import (
+    CasePreparationError,
+    create_records,
+    read_candidate_ids,
+    read_json,
+    read_tasks,
+)
+from src.evaluation.case_ids import case_id_problem
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -29,7 +36,13 @@ def read_jsonl(path: Path) -> list[dict]:
     return records
 
 
-def verify_one(split_name: str, expected: int, tasks: dict[str, dict]) -> None:
+def verify_one(
+    split_name: str,
+    expected: int,
+    tasks: dict[str, dict],
+    relevance: dict,
+    candidate_ids: set[str],
+) -> None:
     case_path = ROOT / f"data/stage2/{split_name}_no_history_cases.jsonl"
     gold_path = ROOT / f"data/stage2/{split_name}_gold.jsonl"
     donor_name = "unrelated_donors.json" if split_name == "test" else "dev_unrelated_donors.json"
@@ -50,6 +63,9 @@ def verify_one(split_name: str, expected: int, tasks: dict[str, dict]) -> None:
     task_ids: set[str] = set()
     for case in cases:
         case_validator.validate(case)
+        problem = case_id_problem(case)
+        if problem:
+            raise ValueError(problem)
         task_id = case["task_id"]
         if task_id in task_ids or case["case_id"] in case_ids:
             raise ValueError(f"duplicate {split_name} base case: {task_id}")
@@ -70,6 +86,24 @@ def verify_one(split_name: str, expected: int, tasks: dict[str, dict]) -> None:
         gold_ids.add(record["task_id"])
     if gold_ids != expected_ids or len(gold_ids) != len(gold):
         raise ValueError(f"{split_name} gold IDs do not match the fixed split")
+
+    # Rebuild cases and gold from the pinned source with the producing code;
+    # the files must match exactly (line order aside). This catches labels
+    # copied from another task, which the schema alone cannot.
+    rebuilt_cases, rebuilt_gold, _ = create_records(
+        split[f"{split_name}_task_ids"], tasks, relevance, candidate_ids,
+        split=split_name, minimum_tasks=expected, maximum_tasks=expected,
+    )
+    cases_by_task = {case["task_id"]: case for case in cases}
+    gold_by_task = {record["task_id"]: record for record in gold}
+    for record in rebuilt_cases:
+        if cases_by_task[record["task_id"]] != record:
+            raise ValueError(f"{split_name} case for {record['task_id']} differs from the source")
+    for record in rebuilt_gold:
+        if gold_by_task[record["task_id"]] != record:
+            raise ValueError(
+                f"{split_name} gold for {record['task_id']} differs from the source labels"
+            )
 
     pairs = donors.get("pairs")
     if not isinstance(pairs, list) or len(pairs) != expected:
@@ -96,8 +130,10 @@ def verify_one(split_name: str, expected: int, tasks: dict[str, dict]) -> None:
 def main() -> int:
     try:
         tasks = read_tasks(ROOT / "data/raw/eval_core/tasks.jsonl")
-        verify_one("dev", 15, tasks)
-        verify_one("test", 60, tasks)
+        relevance = read_json(ROOT / "data/raw/eval_core/relevance.json")
+        candidate_ids = read_candidate_ids(ROOT / "data/processed/candidates.jsonl")
+        verify_one("dev", 15, tasks, relevance, candidate_ids)
+        verify_one("test", 60, tasks, relevance, candidate_ids)
     except (
         OSError,
         KeyError,
@@ -113,6 +149,8 @@ def main() -> int:
     print("test: 60 no-history cases, 60 gold records, 60 donor pairs, 60 fact cards")
     print("every fact is copied from its own request: yes")
     print("requests identical to pinned source: yes")
+    print("case_id matches task and condition: yes")
+    print("cases and gold identical to records rebuilt from the source: yes")
     print("gold labels separate from model inputs: yes")
     return 0
 

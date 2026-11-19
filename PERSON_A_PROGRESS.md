@@ -285,6 +285,7 @@ count as done only after they pass on the real formal artifact.
 - [~] Qwen2.5-3B-Instruct generation design is fixed; the current local environment still needs model dependencies/compute for the formal run.
 - [!] Complete condition matrix for the 20 history-dependent requests.
 - [!] Final policy for failed or missing predictions.
+- [!] Length of `ranked_skill_ids`: README says "at least top 20" to B and "top 20" to C; v1 and the evaluator accept any nonempty unique list and score only ranks 1-20. Agree on one rule with B/C.
 - [!] Storage/distribution policy for large raw and processed artifacts.
 - [!] Final naming conventions for IDs, files, and schema versions.
 
@@ -349,3 +350,4 @@ When completing work:
 | 2026-11-18 | Drafted the 20 history-dependent requests: selection policy, records with exact removed details and blocked terms, verifier (also in the handoff checker), review sheet, and method doc `docs/history_dependent_requests.md`. Condition matrix still a team decision | `verify_history_dependent_requests` passes; 10 new unit tests |
 | 2026-11-18 | Reviewed all 20 dependent requests (assisted, at Person A's request): 10 accepted, 10 revised to remove wording that still revealed the task type; leaking words added to `blocked_terms` | `verify_history_dependent_requests --require-reviewed` passes |
 | 2026-11-18 | Added `src/analysis/analyze_runs.py` and `docs/analysis.md`: summary tables, each condition vs. No History, Related vs. Unrelated, strategy vs. strategy, single/multi-label split, failure counts, per-case CSV; paired by task with seeded bootstrap intervals | 12 unit tests; end-to-end run on the 105 provisional dev cases with synthetic predictions (not committed) |
+| 2026-11-19 | Fixed issue #2 handoff problems: Stage 1 and Stage 2 base verifiers rebuild cases/gold from the source and require an exact match plus the `case_id` rule (catches swapped `case_id`s, gold copied from another task, missing tasks); evaluator validates against the v1 schemas, enforces the `case_id` rule, rejects mixed run configurations under both policies, reports malformed inputs without crashing, keeps NDCG finite and the report strict JSON; gold schema requires nonempty `relevance` | `tests/test_handoff_regressions.py` (13 tests: 11 failed before, all pass after); handoff check passes |

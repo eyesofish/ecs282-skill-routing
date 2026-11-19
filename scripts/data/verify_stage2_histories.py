@@ -10,6 +10,7 @@ from collections import Counter
 from pathlib import Path
 
 from scripts.data.generate_histories import read_json, read_jsonl
+from src.evaluation.case_ids import case_id_problem
 from scripts.data.history_quality import history_issues, target_only_terms, words
 from scripts.data.history_tokenization import (
     accepted_token_range,
@@ -59,6 +60,9 @@ def validate_histories(
         condition = case.get("condition_id")
         if not all(isinstance(item, str) for item in (case_id, task_id, condition)):
             raise ValueError("case is missing string identifiers")
+        problem = case_id_problem(case)
+        if problem:
+            raise ValueError(problem)
         if case_id in case_ids:
             raise ValueError(f"duplicate case_id: {case_id}")
         case_ids.add(case_id)

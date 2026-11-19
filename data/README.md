@@ -69,6 +69,11 @@ file. Do not regenerate the split with a different seed or policy.
 python scripts/integration/check_person_a_handoff.py
 ```
 
+The Stage 1 and Stage 2 base verifiers rebuild the expected cases and gold
+labels from the pinned source and the fixed selection or split, and require
+the tracked files to match exactly (line order may differ). They also check
+that every `case_id` is `<task_id>__<condition_id>__v1`.
+
 This runs, in order: candidate library, Stage 1 cases and gold, split,
 history config, Stage 2 base artifacts (including fact cards), the 20
 dependent requests, all unit tests,
