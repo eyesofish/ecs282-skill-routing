@@ -5,7 +5,7 @@
 **Working branch:** `sijia/dataset`
 
 **Last updated:** 2026-11-18
-**Overall status:** Stage 1 A-side complete; Step 9 awaits B/C; Stage 2 Step 10 complete; v3.3 generated all 15 dev tasks as provisional data for Person C (automated checks pass, manual review not accepted); 20 dependent requests and analysis scripts next; v3.4 + model comparison + formal test generation at the end
+**Overall status:** Stage 1 A-side complete; Step 9 awaits B/C; Stage 2 Step 10 complete; v3.3 generated all 15 dev tasks as provisional data for Person C (automated checks pass, manual review not accepted); 20 dependent requests and analysis script done; v3.4 + model comparison + formal test generation at the end
 
 This document tracks Person A's implementation for the ECS 282 Skill Routing
 project. Update the checkboxes and implementation log whenever work is completed
@@ -48,7 +48,7 @@ Person A does not own:
 | Team integration | Blocked | Person A boundary passes; awaiting B's BM25 and C's runner |
 | Full task split | Complete | Deterministic 15 dev / 60 test with zero overlap |
 | History generation | In progress | v3.3 produced 105 provisional dev cases (`data/stage2/provisional/`); final generator and the 420 test cases come at the end |
-| Final analysis | Not started | Begins after all experiment runs finish |
+| Final analysis | In progress | Analysis script ready (`src/analysis/analyze_runs.py`); real numbers wait for the experiment runs |
 
 ## Stage 1: Minimal End-to-End Integration
 
@@ -268,12 +268,12 @@ count as done only after they pass on the real formal artifact.
 
 ### 15. Analyze and Report Results
 
-- [ ] Compare every history condition with its matching No History baseline.
-- [ ] Compare Related and Unrelated history.
-- [ ] Compare 500, 2,000, and 4,000-token histories.
-- [ ] Analyze self-contained and history-dependent requests separately.
-- [ ] Analyze single- and multi-relevant tasks separately.
-- [ ] Report failed and missing-run rates.
+- [~] Compare every history condition with its matching No History baseline (implemented in `src/analysis/analyze_runs.py`, paired by task with bootstrap intervals; waits for real runs).
+- [~] Compare Related and Unrelated history (implemented).
+- [~] Compare 500, 2,000, and 4,000-token histories (implemented: summary and per-length rows).
+- [~] Analyze self-contained and history-dependent requests separately (run the analysis once per case file).
+- [~] Analyze single- and multi-relevant tasks separately (implemented).
+- [~] Report failed and missing-run rates (implemented: per run and per condition).
 - [ ] Perform qualitative error analysis.
 - [ ] Produce tables/figures for the final report.
 
@@ -348,3 +348,4 @@ When completing work:
 | 2026-11-18 | Repository cleanup: review records moved to `docs/reviews/`; five-task pilot section removed from the main notebook (replaced by the 15-dev-task notebook); provisional dev cases, metadata, and verification report added under `data/stage2/provisional/` with a README on purpose and known problems; README, data README, runbook, and history-generation status updated | Handoff checker and unit tests |
 | 2026-11-18 | Drafted the 20 history-dependent requests: selection policy, records with exact removed details and blocked terms, verifier (also in the handoff checker), review sheet, and method doc `docs/history_dependent_requests.md`. Condition matrix still a team decision | `verify_history_dependent_requests` passes; 10 new unit tests |
 | 2026-11-18 | Reviewed all 20 dependent requests (assisted, at Person A's request): 10 accepted, 10 revised to remove wording that still revealed the task type; leaking words added to `blocked_terms` | `verify_history_dependent_requests --require-reviewed` passes |
+| 2026-11-18 | Added `src/analysis/analyze_runs.py` and `docs/analysis.md`: summary tables, each condition vs. No History, Related vs. Unrelated, strategy vs. strategy, single/multi-label split, failure counts, per-case CSV; paired by task with seeded bootstrap intervals | 12 unit tests; end-to-end run on the 105 provisional dev cases with synthetic predictions (not committed) |

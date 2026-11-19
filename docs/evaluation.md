@@ -102,3 +102,6 @@ The JSON report contains:
 - per-case status and metrics;
 - macro-average metrics over the expected cases;
 - global validation errors.
+
+To compare runs (conditions, strategies, methods), combine their reports with
+`src/analysis/analyze_runs.py`; see `docs/analysis.md`.

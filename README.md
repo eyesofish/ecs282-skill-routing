@@ -26,6 +26,7 @@ Persons B and C use it.
 | Task split (15 dev / 60 test) | `data/splits/dev_test_split.json` | ✅ Ready |
 | Data formats (schemas + examples) | `contracts/v1/` | ✅ Ready |
 | Evaluator (Hit@1, Hit@5, MRR@20, NDCG@10) | `src/evaluation/` | ✅ Ready |
+| Analysis (paired comparisons across conditions and strategies) | `src/analysis/analyze_runs.py` | ✅ Ready (tested on synthetic runs; waits for real runs) |
 | **Provisional** 105 dev cases with histories (15 tasks × 7 conditions) | `data/stage2/provisional/dev15_v3.3_cases.jsonl` | ⚠️ Ready for development only (see §4 and its README) |
 | **420 test cases with histories** (60 tasks × 7 conditions) | will be `data/stage2/test_cases.jsonl` | 🔄 In progress (final generator not chosen yet; see §6) |
 | 20 history-dependent diagnostic requests (rewritten requests only) | `data/stage2/history_dependent_requests.jsonl` | ✅ Requests written, verified, and reviewed (10 accepted, 10 revised); histories not generated yet |
@@ -197,6 +198,10 @@ unknown, or contains a skill ID that is not in the library. Failed cases are
 reported, never silently averaged away. The output has per-case Hit@1, Hit@5,
 MRR@20, and NDCG@10 plus averages. Details: `docs/evaluation.md`.
 
+Person A then combines the reports of all runs on one case file into paired
+comparisons (each condition vs. No History, Related vs. Unrelated, strategy vs.
+strategy) with `src/analysis/analyze_runs.py`. Details: `docs/analysis.md`.
+
 ### First integration test (A + B + C)
 
 1. C reads the 5 cases in `data/stage1/dev_cases.jsonl`.
@@ -252,6 +257,7 @@ prompts/history/v3/      Active history-generation prompt + skeleton
 scripts/data/            Build and verify every data artifact
 scripts/integration/     check_person_a_handoff.py (runs all Person A checks)
 src/evaluation/          Metrics and evaluator
+src/analysis/            Paired comparisons over evaluator reports
 tests/                   Unit tests
 PERSON_A_PROGRESS.md     Checklist and dated work log
 ```
@@ -261,6 +267,7 @@ PERSON_A_PROGRESS.md     Checklist and dated work log
 | Document | Read it if you want to… |
 |---|---|
 | `docs/evaluation.md` | understand the metrics and the strict validation rules |
+| `docs/analysis.md` | combine run reports into the comparisons of the proposal |
 | `data/README.md` | see how every data file is built and verified |
 | `docs/history_generation.md` | understand how histories are generated |
 | `docs/kaggle_history_runbook.md` | run history generation on Kaggle |
