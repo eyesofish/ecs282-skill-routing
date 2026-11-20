@@ -175,5 +175,8 @@ class Hybrid(Retriever):
         scores = defaultdict(float)
         for retriever in (self.bm25, self.dense):
             for hit in retriever._retrieve(prepared, 100):
+                # Standalone BM25 pads top_k with zeros; those are not lexical matches.
+                if retriever is self.bm25 and hit["score"] <= 0:
+                    continue
                 scores[self.positions[id_key(hit["skill_id"])]] += 1 / (60 + hit["rank"])
         return ranked(self.records, scores, top_k)

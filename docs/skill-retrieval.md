@@ -53,7 +53,11 @@ explicit immutable Hugging Face commit revision; no implicit downloads.
 
 Public methods are `bm25`, `e5`, `rrf`. Hybrid retrieves up to 100 from each method independently, then sums
 `1 / (60 + rank)` for each occurrence; ranks start at 1. Missing candidates
-contribute zero. Output defaults to 20 and ties use corpus row order. The
+contribute zero. BM25 zero-score padding does not contribute lexical rank
+credit: only positive lexical matches participate. A query with no lexical
+matches keeps the E5 ranking. E5 zero/negative cosine values still receive
+rank credit. See [issue #6 comparison](issue6-rrf-comparison.md).
+Output defaults to 20 and ties use corpus row order. The
 candidate union is at most 200, even when a larger top_k is requested.
 
 ## Cache contract

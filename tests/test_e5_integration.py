@@ -124,8 +124,10 @@ class RealE5Tests(unittest.TestCase):
                 self.assertFalse(index.last_query_info["truncated"])
             typed = lambda value: (type(value).__name__, value)
             sums = {}
-            for hits in outputs[:2]:
+            for source, hits in enumerate(outputs[:2]):
                 for hit in hits:
+                    if source == 0 and hit["score"] <= 0:
+                        continue
                     key = typed(hit["skill_id"])
                     sums[key] = sums.get(key, 0) + 1 / (60 + hit["rank"])
             for hit in outputs[2]:

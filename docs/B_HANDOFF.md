@@ -95,7 +95,11 @@ BM25 k1=1.5/b=0.75 with positive log IDF, no query term-frequency weight.
 If fewer than top_k documents match lexically, zero-score candidates fill by
 original row order; neither IDs nor `gt/` prefixes affect scoring. Ties in
 all methods use original row order. RRF takes 100 from each method and sums
-`1/(60+rank)`, one-based ranks, default top20. Its union is at most 200 even
+`1/(60+rank)`, one-based ranks, default top20. Only positive BM25 matches
+contribute; standalone BM25's zero-score padding is excluded from fusion.
+E5 zero/negative cosine values remain eligible by rank. The
+[issue #6 report](issue6-rrf-comparison.md) records regression and dev evidence.
+Its union is at most 200 even
 when larger top_k is requested. Low-level top_k=0 returns [], negatives and
 nonintegers fail; the C-facing API requires a positive integer. Low-level
 blank queries return []; the C-facing helper reports an error.

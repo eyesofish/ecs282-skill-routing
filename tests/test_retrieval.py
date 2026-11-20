@@ -125,7 +125,7 @@ class RetrievalTests(unittest.TestCase):
         self.assertEqual([h["skill_id"] for h in hits], ["mail", "mail-copy", 7, "7"])
         self.assertAlmostEqual(hits[0]["score"], 2 / 61)
         self.assertAlmostEqual(hits[1]["score"], 2 / 62)
-        self.assertAlmostEqual(hits[2]["score"], 2 / 63)
+        self.assertAlmostEqual(hits[2]["score"], 1 / 63)
         with patch.object(self.bm25, "_retrieve", wraps=self.bm25._retrieve) as sparse_call, \
                 patch.object(self.dense, "_retrieve", wraps=self.dense._retrieve) as dense_call, \
                 patch.object(self.policy, "prepare", wraps=self.policy.prepare) as prepare:
@@ -135,7 +135,7 @@ class RetrievalTests(unittest.TestCase):
             self.assertEqual(prepare.call_count, 1)
 
     def test_rrf_tie_uses_corpus_order(self):
-        left = [{"skill_id": "mail", "rank": 1}, {"skill_id": 7, "rank": 2}]
+        left = [{"skill_id": "mail", "rank": 1, "score": 2}, {"skill_id": 7, "rank": 2, "score": 1}]
         right = [{"skill_id": 7, "rank": 1}, {"skill_id": "mail", "rank": 2}]
         with patch.object(self.bm25, "_retrieve", return_value=left), \
                 patch.object(self.dense, "_retrieve", return_value=right):
