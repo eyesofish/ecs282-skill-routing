@@ -3,9 +3,14 @@
 /data/processed/*.jsonl
 /data/processed/*.tmp
 /data/stage1/reports/
+/data/stage2/work/
+/kaggle_stage2_bundle.zip
 
 # Python caches and test artifacts.
 __pycache__/
 *.py[cod]
 .pytest_cache/
 /.test-tmp/
+
+# Local evaluation reports.
+/reports/

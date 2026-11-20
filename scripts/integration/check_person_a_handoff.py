@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run every available Person A Stage 1 boundary check in order."""
+"""Run every available Person A data/evaluation boundary check in order."""
 
 from __future__ import annotations
 
@@ -29,6 +29,22 @@ def main() -> int:
     run(
         "Cases and separate gold labels",
         [python, "scripts/data/verify_stage1_cases.py"],
+    )
+    run(
+        "Development/test split",
+        [python, "scripts/data/verify_dev_test_split.py"],
+    )
+    run(
+        "History-generation configuration",
+        [python, "-m", "scripts.data.verify_history_generation_config"],
+    )
+    run(
+        "Stage 2 base artifacts",
+        [python, "-m", "scripts.data.verify_stage2_base"],
+    )
+    run(
+        "History-dependent diagnostic requests",
+        [python, "-m", "scripts.data.verify_history_dependent_requests"],
     )
     run(
         "Automated tests",

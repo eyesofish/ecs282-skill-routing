@@ -1,31 +1,287 @@
-# ECS 282 Skill Routing
+# ECS 282 — Skill Routing in Long Conversations
 
-Research project on query rewriting and independent skill retrieval in long
-conversations.
+Does earlier conversation make it harder to retrieve the right skill from a
+fixed library of 79,141 skills, and does query rewriting help? See the project
+proposal for the research questions.
 
-## Person A Stage 1 Quickstart
+| Person | Owns |
+|---|---|
+| **A** (this branch, `sijia/dataset`) | Dataset, conversation histories, gold labels, evaluation metrics, analysis |
+| **B** | BM25, multilingual E5, and hybrid (RRF) retrieval |
+| **C** | Query Only / Fixed Window / Query Rewriting strategies, Qwen rewriter, experiment runner |
 
-Prepare the pinned SkillRouter Eval Core Hard pool:
+This README explains what Person A provides, where it is, and exactly how
+Persons B and C use it.
 
-```powershell
+---
+
+## 1. What Is Ready and What Is Not
+
+| Item | File(s) | Status |
+|---|---|---|
+| Skill library (79,141 skills) | `data/processed/candidates.jsonl` (built locally, see §2) | ✅ Ready |
+| 5 integration cases (no history) | `data/stage1/dev_cases.jsonl` | ✅ Ready |
+| 15 development cases (no history) | `data/stage2/dev_no_history_cases.jsonl` | ✅ Ready |
+| 60 test cases (no history) | `data/stage2/test_no_history_cases.jsonl` | ✅ Ready |
+| Task split (15 dev / 60 test) | `data/splits/dev_test_split.json` | ✅ Ready |
+| Data formats (schemas + examples) | `contracts/v1/` | ✅ Ready |
+| Evaluator (Hit@1, Hit@5, MRR@20, NDCG@10) | `src/evaluation/` | ✅ Ready |
+| Analysis (paired comparisons across conditions and strategies) | `src/analysis/analyze_runs.py` | ✅ Ready (tested on synthetic runs; waits for real runs) |
+| **Provisional** 105 dev cases with histories (15 tasks × 7 conditions) | `data/stage2/provisional/dev15_v3.3_cases.jsonl` | ⚠️ Ready for development only (see §4 and its README) |
+| **420 test cases with histories** (60 tasks × 7 conditions) | will be `data/stage2/test_cases.jsonl` | 🔄 In progress (final generator not chosen yet; see §6) |
+| 20 history-dependent diagnostic requests (rewritten requests only) | `data/stage2/history_dependent_requests.jsonl` | ✅ Requests written, verified, and reviewed (10 accepted, 10 revised); histories not generated yet |
+
+The 420-case file will have **exactly the same format** as the no-history
+files. Code written against the no-history files will work unchanged.
+
+---
+
+## 2. Setup (everyone)
+
+```bash
+git fetch origin
+git checkout sijia/dataset
+python -m pip install -r requirements-dev.txt
+```
+
+The skill library is about 657 MB and is **not stored in Git**. Build it once
+from the pinned dataset release:
+
+```bash
 python scripts/data/prepare_eval_core.py
+python scripts/data/verify_candidate_library.py
 ```
 
-Generate the five answer-free development cases and separate gold labels:
+The first command downloads about 211 MB from Hugging Face
+(`pipizhao/SkillRouter-Eval-Core`, pinned revision `20a03920…`) and writes
+`data/processed/candidates.jsonl`. The second must print
+`candidate library verification passed` and `records: 79141`.
 
-```powershell
-python scripts/data/create_stage1_cases.py
+---
+
+## 3. For Person B — Retrieval
+
+### Input: the skill library
+
+`data/processed/candidates.jsonl` has one skill per line:
+
+```json
+{"skill_id": "gt/azure-bgp", "name": "...", "description": "...", "body": "..."}
 ```
 
-Run all available Person A checks:
+| Field | Meaning |
+|---|---|
+| `skill_id` | Stable unique ID. **Return this exact string.** |
+| `name`, `description` | Short metadata. The proposal indexes these. |
+| `body` | Full skill text (long). Optional for indexing. |
 
-```powershell
+Load it in Python:
+
+```python
+from examples.load_candidates import load_candidates   # run from the repo root
+
+candidates = load_candidates("data/processed/candidates.jsonl")  # list of 79,141 dicts
+```
+
+`python examples/load_candidates.py` prints the count and the first record.
+
+### What your retriever must return
+
+For each query string, return a **ranked list of `skill_id`s, best first**:
+
+- exactly the **top 20** (proposal 3.3: "We will retain the top 20 results";
+  evaluation uses ranks 1–20);
+- original IDs only, **no duplicates**;
+- search the **whole** library of 79,141 skills for every method (BM25, E5,
+  RRF);
+- do **not** use the `gt/` prefix that some IDs have. It is a dataset naming
+  artifact, not a relevance signal, and using it would leak the answer.
+
+You never need the gold-label files (`*_gold.jsonl`). Do not read them.
+
+The proposal's 256-token limit on retrieval input (measured with the E5
+tokenizer) is applied to the query text that Person C sends you.
+
+---
+
+## 4. For Person C — Experiment Runner
+
+### Input: case files
+
+| File | Cases | Use it for |
+|---|---|---|
+| `data/stage1/dev_cases.jsonl` | 5 | First end-to-end integration test |
+| `data/stage2/dev_no_history_cases.jsonl` | 15 | Prompt development for the rewriter (dev tasks only) |
+| `data/stage2/provisional/dev15_v3.3_cases.jsonl` | 105 | **Provisional.** Build and debug Fixed Window and Query Rewriting on all 7 conditions now. Never report results on it |
+| `data/stage2/test_no_history_cases.jsonl` | 60 | No History condition of the final experiment |
+| `data/stage2/test_cases.jsonl` *(coming)* | 420 | Final experiment: No History + Related/Unrelated × 500/2,000/4,000 tokens |
+
+Never tune prompts or settings on test cases.
+
+The provisional file has exactly the final format, but its histories come from
+a generator that is not final (Qwen2.5-3B, v3.3). Some user turns contain
+prompt artifacts such as "Sure, here's a revised draft…". It will be replaced.
+Details and known problems: `data/stage2/provisional/README.md`. Read only the
+`*_cases.jsonl` file; the metadata and verification files are for Person A.
+
+Each line is one case (`contracts/v1/case.schema.json`):
+
+```json
+{
+  "schema_version": "1.0",
+  "case_id": "3d-scan-calc__related-2000__v1",
+  "task_id": "3d-scan-calc",
+  "split": "dev",
+  "condition_id": "related-2000",
+  "current_request": "You need to calculate the mass of a 3D printed part...",
+  "history": [
+    {"role": "user", "content": "..."},
+    {"role": "assistant", "content": "..."}
+  ]
+}
+```
+
+| Field | How to use it |
+|---|---|
+| `current_request` | The final user request. Query Only uses only this. |
+| `history` | Earlier messages, oldest first. Always starts with `user` and ends with `assistant`; `[]` for No History. Fixed Window and Query Rewriting use it. |
+| `case_id` | Key for your prediction. **Never put it into the query or a prompt.** |
+| `task_id`, `split`, `condition_id` | For bookkeeping and analysis only. **Not model input.** |
+
+`condition_id` values: `no-history`, `related-500`, `related-2000`,
+`related-4000`, `unrelated-500`, `unrelated-2000`, `unrelated-4000`.
+
+### Output: one prediction file per configuration
+
+One JSONL file per (strategy, method) run, with **exactly one line per case**
+in the input file (`contracts/v1/prediction.schema.json`):
+
+```json
+{"schema_version": "1.0", "run_id": "test-query_only-bm25-v1", "case_id": "3d-scan-calc__related-2000__v1",
+ "strategy": "query_only", "method": "bm25", "status": "success",
+ "ranked_skill_ids": ["skill/a", "skill/b", "..."]}
+```
+
+| Field | Allowed values |
+|---|---|
+| `strategy` | `query_only`, `fixed_window`, `query_rewriting` |
+| `method` | `bm25`, `e5`, `rrf` |
+| `status` | `success`, or `error` if the run failed for this case |
+| `ranked_skill_ids` | Person B's ranking: **exactly 20** IDs, best first, no duplicates (`[]` for `error`). Any other length is scored as invalid |
+| `run_id` | Any name, but the same for every line in the file |
+
+If a case fails, still write a line, so the evaluator can count the failure
+instead of silently dropping it:
+
+```json
+{"schema_version": "1.0", "run_id": "test-query_only-bm25-v1", "case_id": "...",
+ "strategy": "query_only", "method": "bm25", "status": "error",
+ "ranked_skill_ids": [], "error": "retriever timed out"}
+```
+
+Do not read the gold-label files. Send prediction files to Person A for scoring.
+
+---
+
+## 5. Scoring (Person A)
+
+```bash
+python -m src.evaluation.evaluate_predictions \
+  --cases data/stage1/dev_cases.jsonl \
+  --gold data/stage1/dev_gold.jsonl \
+  --predictions PATH/TO/predictions.jsonl \
+  --candidates data/processed/candidates.jsonl \
+  --output reports/run_report.json
+```
+
+The evaluator rejects the whole run if any case is missing, duplicated,
+unknown, or contains a skill ID that is not in the library. Failed cases are
+reported, never silently averaged away. The output has per-case Hit@1, Hit@5,
+MRR@20, and NDCG@10 plus averages. Details: `docs/evaluation.md`.
+
+Person A then combines the reports of all runs on one case file into paired
+comparisons (each condition vs. No History, Related vs. Unrelated, strategy vs.
+strategy) with `src/analysis/analyze_runs.py`. Details: `docs/analysis.md`.
+
+### First integration test (A + B + C)
+
+1. C reads the 5 cases in `data/stage1/dev_cases.jsonl`.
+2. C sends each `current_request` to B's BM25 (Query Only).
+3. C writes 5 prediction lines (`strategy: query_only`, `method: bm25`).
+4. A scores the file with the command above.
+
+The goal is a complete, valid report. A low score is fine at this stage.
+
+---
+
+## 6. Status of Conversation Histories
+
+Generator: Qwen2.5-3B-Instruct writes one short turn at a time from a fixed
+skeleton and from facts copied from the task request. Every turn is
+automatically checked and rewritten if it fails. Lengths are 500 / 2,000 /
+4,000 Qwen tokens (±5%).
+
+- v3.3 generated all 15 dev tasks (90 histories, 2026-11-18). Every automated
+  check passes. These are the provisional cases in
+  `data/stage2/provisional/`.
+- Manual review still finds problems: prompt meta-talk in 13 of 90 histories,
+  user turns that open with "Sure," or speak like the assistant, and occasional
+  contradictions of task facts. So v3.3 is not the final generator.
+- Next (at the end of the project): fix these issues (v3.4), add an API model
+  backend (e.g. DeepSeek), compare models on the dev tasks, freeze the
+  configuration, then generate the 420 test cases (about 7 hours on two T4s).
+
+Details: `docs/history_generation.md` (method),
+`docs/reviews/` (review records), `data/stage2/provisional/README.md`.
+
+---
+
+## 7. Repository Layout (Person A)
+
+```text
+contracts/v1/            Data formats shared by A, B, and C (+ examples/)
+data/
+  config/                Split policy, Stage 1 selection, history-generation config
+  manifests/             Pinned dataset revision, file sizes, checksums
+  processed/             candidates.jsonl (built locally, not in Git)
+  raw/                   Downloaded source files (not in Git)
+  splits/                15 dev / 60 test task split
+  stage1/                5 integration cases + their gold labels
+  stage2/                No History cases, gold labels, donor pairs, fact cards
+    provisional/         Temporary dev cases with histories (v3.3), for development only
+docs/                    Method, evaluation, Kaggle runbook
+  reviews/               Review records of every generator run
+examples/                load_candidates.py (for B), smoke predictions (test fixture)
+notebooks/               Kaggle GPU notebooks: main pipeline (smoke test, formal
+                         test run) and the 15-dev-task run on two T4s
+prompts/history/v3/      Active history-generation prompt + skeleton
+scripts/data/            Build and verify every data artifact
+scripts/integration/     check_person_a_handoff.py (runs all Person A checks)
+src/evaluation/          Metrics and evaluator
+src/analysis/            Paired comparisons over evaluator reports
+tests/                   Unit tests
+PERSON_A_PROGRESS.md     Checklist and dated work log
+```
+
+## 8. Documentation
+
+| Document | Read it if you want to… |
+|---|---|
+| `docs/evaluation.md` | understand the metrics and the strict validation rules |
+| `docs/analysis.md` | combine run reports into the comparisons of the proposal |
+| `data/README.md` | see how every data file is built and verified |
+| `docs/history_generation.md` | understand how histories are generated |
+| `docs/kaggle_history_runbook.md` | run history generation on Kaggle |
+| `docs/history_dependent_requests.md` | understand the 20 history-dependent diagnostic requests |
+| `docs/reviews/` | see what failed in each generator run and why, and review the dependent requests |
+| `data/stage2/provisional/README.md` | know what the provisional dev cases are for and their known problems |
+| `PERSON_A_PROGRESS.md` | see Person A's checklist and log |
+
+## 9. Checks
+
+```bash
 python scripts/integration/check_person_a_handoff.py
 ```
 
-Documentation:
-
-- `data/README.md`: main Person A structure, usage, outputs, and push checklist.
-- `docs/stage1_handoff.md`: A/B/C files and first-integration procedure.
-- `docs/evaluation.md`: metrics, validation, and incomplete-run behavior.
-- `PERSON_A_PROGRESS.md`: implementation status and remaining work.
+This runs every Person A verification, all unit tests, and an evaluator smoke
+run. It needs the locally built skill library from §2.

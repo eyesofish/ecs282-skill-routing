@@ -4,8 +4,8 @@
 
 **Working branch:** `sijia/dataset`
 
-**Last updated:** 2026-11-13
-**Overall status:** Person A Steps 1-8 locally complete; Step 9 awaits B/C modules
+**Last updated:** 2026-11-18
+**Overall status:** Stage 1 complete (C-to-A integration passed 2026-11-19); Stage 2 Step 10 complete; v3.3 generated all 15 dev tasks as provisional data for Person C (automated checks pass, manual review not accepted); 20 dependent requests and analysis script done; v3.4 + model comparison + formal test generation at the end
 
 This document tracks Person A's implementation for the ECS 282 Skill Routing
 project. Update the checkboxes and implementation log whenever work is completed
@@ -45,10 +45,10 @@ Person A does not own:
 | Initial dev cases | Complete | Five verified no-history cases reserved for dev |
 | Gold labels | Complete | Five Hard-pool-filtered records stored separately |
 | Evaluator | Complete | Four metrics, strict completeness checks, and smoke run |
-| Team integration | Blocked | Person A boundary passes; awaiting B's BM25 and C's runner |
-| Full task split | Not started | Approximately 15 dev and 60 test tasks |
-| History generation | Not started | Begins after the minimal pipeline works |
-| Final analysis | Not started | Begins after all experiment runs finish |
+| Team integration | Passed | 2026-11-19: C's runner sent 20-ID predictions for the 5 Stage 1 cases and A's evaluator scored them (issue #2 acceptance); Stage 1 merged to `main` |
+| Full task split | Complete | Deterministic 15 dev / 60 test with zero overlap |
+| History generation | In progress | v3.3 produced 105 provisional dev cases (`data/stage2/provisional/`); final generator and the 420 test cases come at the end |
+| Final analysis | In progress | Analysis script ready (`src/analysis/analyze_runs.py`); real numbers wait for the experiment runs |
 
 ## Stage 1: Minimal End-to-End Integration
 
@@ -184,12 +184,12 @@ Person A local readiness:
 
 Real team integration (requires teammates' code):
 
-- [!] Person C reads the no-history development cases (awaiting C's runner).
-- [!] Person C sends `current_request` to Person B's BM25 implementation (awaiting B/C integration).
-- [!] Person B returns ordered, unique, valid skill IDs (awaiting B's BM25 module).
-- [!] Person C saves actual BM25 prediction records keyed by `case_id` (awaiting C's runner).
-- [!] Person A's evaluator validates and scores the actual BM25 file (awaiting predictions).
-- [!] The real Query Only + BM25 pipeline runs without manual format conversion.
+- [x] Person C reads the no-history development cases.
+- [~] Person C sends `current_request` to Person B's BM25 implementation (C-to-A flow confirmed; confirm with B that the rankings came from the real BM25 module).
+- [x] Rankings are ordered, unique, valid skill IDs, 20 per case.
+- [x] Person C saves prediction records keyed by `case_id`.
+- [x] Person A's evaluator validates and scores the file (teammate re-test of `4066ef7`, 2026-11-19).
+- [x] The pipeline runs without manual format conversion.
 
 Stage 1 is complete when the pipeline produces a validated metric report. The
 correct skill is not required to rank first during this connectivity test.
@@ -198,12 +198,12 @@ correct skill is not required to rank first during this connectivity test.
 
 ### 10. Create the Full Development/Test Split
 
-- [ ] Create a deterministic split of approximately 15 dev and 60 test tasks.
-- [ ] Keep the Stage 1 sample tasks in the development split.
-- [ ] Keep every variant of one `task_id` in the same split.
-- [ ] Preserve a reasonable single-/multi-relevant task balance.
-- [ ] Save the random seed and explicit task ID lists.
-- [ ] Validate that the two splits do not overlap.
+- [x] Create a deterministic split of 15 dev and 60 test tasks.
+- [x] Keep the Stage 1 sample tasks in the development split.
+- [x] Require every future variant of one `task_id` to inherit the same split.
+- [x] Preserve single/multi and clean/mixed task balance.
+- [x] Save seed 282, the policy, and explicit task ID lists.
+- [x] Validate that the two splits do not overlap and cover all 75 scored tasks.
 
 Expected output:
 
@@ -213,13 +213,18 @@ split_manifest.json
 
 ### 11. Implement Fixed History Generation
 
-- [ ] Select and record the history-generation model.
-- [ ] Create versioned prompts for Related and Unrelated history.
-- [ ] Implement deterministic/batch generation with recorded parameters.
-- [ ] Generate target lengths of 500, 2,000, and 4,000 tokens.
+- [x] Select and record the history-generation model.
+- [x] Create versioned prompts for Related and Unrelated history (v3 turn prompt + skeleton; v1/v2 retired).
+- [x] Create request-only fact cards for all 75 tasks (every fact grounded in its request).
+- [x] Implement deterministic/batch generation with recorded parameters (v3 turn-by-turn assembly).
+- [x] Implement per-turn cleaning, quality checks, and rewrite-with-feedback.
+- [~] Run the v3 two-task Kaggle smoke test and pass manual review of all 12 histories (v3.1 and v3.3 ran and failed manual review; v3.2 run stopped early; v3.4 + model comparison next).
+- [x] Run a dev pilot and record runtime and memory (15-dev-task run on two T4s: 90 histories, 3.55 GPU-h, 6.5 GB peak; provisional data published).
+- [ ] Fix v3.4 issues, compare generator models, and freeze the config.
+- [ ] Generate target lengths of 500, 2,000, and 4,000 tokens for the 60 test tasks.
 - [ ] Save generated histories as fixed artifacts for repeated experiments.
-- [ ] Record target length, actual length, model, prompt version, and seed.
-- [ ] Do not regenerate histories during each experiment run.
+- [x] Implement separate metadata recording for target/actual length, model, prompt, and seed.
+- [x] Enforce generate-once/checkpoint/reuse behavior in the batch workflow.
 
 For the 60 main test tasks, generate seven conditions per task:
 
@@ -232,22 +237,26 @@ Total: 60 x 7 = 420 main cases
 
 ### 12. Validate History Quality
 
-- [ ] Validate role/content message structure and chronological order.
-- [ ] Validate target and actual token counts against the agreed tolerance.
-- [ ] Confirm `current_request`, `task_id`, and gold labels remain unchanged.
-- [ ] Check for answer-label or skill-name leakage.
-- [ ] Check for duplicate or malformed cases.
+Automated checks are implemented in `verify_stage2_histories.py`, but they
+count as done only after they pass on the real formal artifact.
+
+- [~] Validate role/content message structure and chronological order (implemented).
+- [~] Validate target and actual token counts against the agreed tolerance (implemented).
+- [~] Confirm `current_request`, `task_id`, and gold labels remain unchanged (implemented).
+- [~] Check for answer-label leakage; report gold skill-name mentions for review (implemented).
+- [~] Check for duplicate or malformed cases (implemented).
+- [~] Check text quality: junk, foreign script, emoji, code, meta talk, copying, repetition, Unrelated drift (implemented).
 - [ ] Manually review samples from every main condition.
 - [ ] Revise or exclude histories that change or obscure the intended task.
 
 ### 13. Create 20 History-Dependent Requests
 
-- [ ] Select held-out source tasks without changing their gold labels.
-- [ ] Replace required details with references such as "do the same."
-- [ ] Ensure every nonempty history contains the required missing information.
+- [x] Select held-out source tasks without changing their gold labels (fixed policy: test tasks with requests of at most 180 words, SHA-256 order, first 20).
+- [x] Replace required details with references such as "do the same" (`data/stage2/history_dependent_requests.jsonl`; removed details copied exactly from the original).
+- [ ] Ensure every nonempty history contains the required missing information (needs a generator option; planned with v3.4).
 - [ ] Preserve No History as an intentionally underspecified diagnostic case.
-- [ ] Manually review all 20 dependent requests.
-- [ ] Keep this diagnostic subset separate from the 420 main cases.
+- [x] Manually review all 20 dependent requests (assisted review 2026-11-18: 10 accepted, 10 revised; sheet: `docs/reviews/history_dependent_requests_review.md`).
+- [x] Keep this diagnostic subset separate from the 420 main cases.
 
 ### 14. Run Full Evaluation
 
@@ -259,23 +268,24 @@ Total: 60 x 7 = 420 main cases
 
 ### 15. Analyze and Report Results
 
-- [ ] Compare every history condition with its matching No History baseline.
-- [ ] Compare Related and Unrelated history.
-- [ ] Compare 500, 2,000, and 4,000-token histories.
-- [ ] Analyze self-contained and history-dependent requests separately.
-- [ ] Analyze single- and multi-relevant tasks separately.
-- [ ] Report failed and missing-run rates.
+- [~] Compare every history condition with its matching No History baseline (implemented in `src/analysis/analyze_runs.py`, paired by task with bootstrap intervals; waits for real runs).
+- [~] Compare Related and Unrelated history (implemented).
+- [~] Compare 500, 2,000, and 4,000-token histories (implemented: summary and per-length rows).
+- [~] Analyze self-contained and history-dependent requests separately (run the analysis once per case file).
+- [~] Analyze single- and multi-relevant tasks separately (implemented).
+- [~] Report failed and missing-run rates (implemented: per run and per condition).
 - [ ] Perform qualitative error analysis.
 - [ ] Produce tables/figures for the final report.
 
 ## Open Decisions
 
-- [!] Exact SkillRouter Eval Core dataset revision/commit.
-- [!] Tokenizer used to measure 500/2,000/4,000-token histories.
-- [!] Allowed history-length tolerance.
-- [!] History-generation model and compute/service availability.
+- [x] Exact SkillRouter Eval Core revision pinned to `20a03920e7f08d76b67af367350d25ef4468198e`.
+- [x] History lengths use the pinned Qwen2.5-3B-Instruct tokenizer.
+- [x] History length tolerance is plus or minus 5% using message content only.
+- [~] Qwen2.5-3B-Instruct generation design is fixed; the current local environment still needs model dependencies/compute for the formal run.
 - [!] Complete condition matrix for the 20 history-dependent requests.
 - [!] Final policy for failed or missing predictions.
+- [x] Length of `ranked_skill_ids`: exactly 20 per successful prediction (proposal 3.3 "retain the top 20 results"); enforced by the v1 prediction schema and therefore by the evaluator.
 - [!] Storage/distribution policy for large raw and processed artifacts.
 - [!] Final naming conventions for IDs, files, and schema versions.
 
@@ -305,7 +315,27 @@ above are implementation details that still require confirmation.
 | 2026-11-13 | Prepared Step 9 local boundary | Real integration blocked pending B's BM25 and C's runner |
 | 2026-11-13 | Expanded `data/README.md` into the Person A source-of-truth handoff README | Structure, ownership, usage, outputs, limitations, and pre-push checklist documented |
 | 2026-11-13 | Completed pre-commit project audit and cleanup | Removed unused import, streamed evaluator candidate IDs, made manifests deterministic, normalized text files to LF, and removed disposable caches/reports |
-| 2026-11-19 | Fixed #5. The Stage 1 verifier checks the five cases and labels against the source. The evaluator validates v1 inputs, rejects mismatched case IDs and mixed run configurations, and keeps NDCG finite. | 13 new handoff regression tests passed. |
+| 2026-11-13 | Started Stage 2 and fixed the full task-level split | 15 dev / 60 test; zero overlap; five Stage 1 tasks retained in dev; balanced strata verified |
+| 2026-11-13 | Fixed Stage 2 history-generation design and versioned prompts | Pinned Qwen model/tokenizer revision, +/-5% ranges, greedy settings, seed 282, Related/Unrelated prompt v1, token-policy tests, and no-model configuration verifier added |
+| 2026-11-13 | Created Stage 2 base artifacts | 15 dev and 60 test No History cases, separate gold records, and deterministic least-overlap donor mappings verified against the fixed split and source requests |
+| 2026-11-13 | Implemented resume-safe Qwen history generation | Six conditions per task, four-attempt validation, append-only checkpoints, separate model-safe cases/metadata, and strict final verifier covered by tests |
+| 2026-11-13 | Added Kaggle GPU Notebook and runbook | Dev-only pilot, disabled-by-default formal test run, strict tokenizer recount, output packaging, and cross-session checkpoint instructions documented |
+| 2026-11-14 | Added per-batch formal verification | Every 20-task Kaggle batch must pass a 140-case tokenizer/leakage check before checkpoint handoff |
+| 2026-11-14 | Replaced fragile whole-history JSON generation after dev pilot failure | Prompt v2 generates four plain-text messages with per-message min/max token bounds; v1 retained only for audit |
+| 2026-11-14 | Aligned the GPU pilot with the proposal | Related prompt tightened to the same underlying task; per-history latency/GPU memory telemetry added for the required 30-request dev pilot |
+| 2026-11-14 | Moved leakage rejection into the generation retry loop after the first successful-length pilot exposed one forbidden `skill ID` phrase | All 32 local tests pass; corrected GPU pilot pending |
+| 2026-11-14 | Added attempt-specific prompt variation for deterministic retries | Prevents a rejected greedy-generation draft from being reproduced verbatim; covered by retry test |
+| 2026-11-14 | Completed the first two-task Kaggle smoke test and documented its stop/go decision | Automated verification passed 14 cases/12 histories with zero leakage flags; manual review rejected all long histories and all Unrelated samples; see `docs/reviews/v2_pilot_2026-11-14.md` |
+| 2026-11-14 | Second-pass diagnosis of all 12 pilot histories and the Kaggle notebook | Primary cause: forced `min_new_tokens` suppresses end-of-turn, producing junk tokens and fake turns; hard `max_new_tokens` truncation; oversized four-message turns; target exposed in Unrelated prompt; in-session prompt edit not in Git. Docs updated; no code changed |
+| 2026-11-14 | Implemented history-generation v3: request-only fact cards, template skeleton, short natural turns assembled to length, per-turn quality gate with rewrite feedback, config-versioned resume, single-GPU backend, quality-aware verifier, v3 notebook, bundle builder | 50 unit tests pass; base/config verifiers pass; the v3 rules reject all 12 v2 pilot histories; dry run plans 12 dev histories; the extracted bundle runs standalone. No GPU run yet |
+| 2026-11-14 | First v3 Kaggle smoke run stopped after 2/12 histories: Qwen wrote ~20–35-token user turns, so 500-token histories failed with "too short" and 2,000 tokens took 15 rewrites. Released v3.1: floors 15/40, "too short" only below half the target, `max_turns` 120, rejection reasons logged | 52 unit tests pass, including a short-user-turn regression test; a simulation over all 75 tasks with a short-writing fake model succeeds for 447/450 histories, with the remaining 3 retried by `--retry-errors`; bundle rebuilt (sha256 `509840d9…`) |
+| 2026-11-14 | v3.1 Kaggle smoke test: 12/12 histories passed the automated checks; manual review (`docs/reviews/v3_smoke_tests_2026-11-14.md`) found 4 of 9 distinct texts acceptable: user-proposed methods contradicted the 3d-scan task, goal/fact pairs repeated every ~6 turns, summaries were too frequent, and fact cards turned `__init__` into `init`. Unrelated never drifted. Released v3.2 (question-only users, assistant corrects conflicts, shuffled goal x fact schedule, rare summaries, near-duplicate question check, fact-card fixes) | 57 unit tests pass; config/base verifiers and handoff checker pass; bundle rebuilt (sha256 `3bcaf5fb…`). No v3.2 GPU run yet |
+| 2026-11-14 | v3.2 Kaggle smoke run stopped after 2/12 histories: `related-2000` failed (an 8-word technical phrase counted as copying, rejected 3 times), "must ask a question" rejected polite requests ending with a period, and greedy rewrites repeated rejected drafts. Released v3.3: copy check at 10 words, polite requests accepted, seeded sampling for rewrites, 4 drafts per turn | 58 unit tests pass; handoff checker passes; bundle rebuilt (sha256 `6cdc724e…`). No v3.3 GPU run yet |
+| 2026-11-14 | v3.3 Kaggle smoke test: 12/12 automated pass, 0 whole-history retries; manual review not accepted (5 pass, 2 borderline, 5 fail: 3d-scan Related 2000/4000 contradict task facts, 3 histories contain rewrite meta-talk). Recorded in `docs/reviews/v3_smoke_tests_2026-11-14.md`; v3.4 prompt fixes and a 3B-vs-7B comparison proposed | Manual review |
+| 2026-11-14 | Repository cleanup for team handoff: main README rewritten with step-by-step usage for Persons B and C; `data/README.md` rewritten as the data reference; retired v1/v2 prompts and `docs/stage1_handoff.md` removed (content merged into README); `/reports/` ignored | Handoff checker passes |
+| 2026-11-15 | Added `notebooks/stage2_dev15_two_gpu_kaggle.ipynb`: provisional v3.3 histories for all 15 dev tasks, one generator process per T4 (tasks 1–8 on GPU 0, 9–15 on GPU 1), merged checkpoint, strict verifier, meta-talk count; runbook section added | Dry runs plan 48 + 42 = 90 histories; all code cells parse. No GPU run yet |
+| 2026-11-16 | 15-dev-task run on two T4s: 88/90 histories succeeded in 120 min. `exoplanet-detection-period__unrelated-4000` and `spring-boot-jakarta-migration__related-4000` failed identically in all 3 retry rounds (deterministic retries reused attempt numbers). Fix: a retry continues after the recorded attempts (new goal rotation); same `config_id` | 59 unit tests pass; bundle rebuilt |
+| 2026-11-18 | 15-dev-task run 2 (two T4s, Save & Run All): 90/90 histories, 105 cases; Kaggle verifier passed (0 leakage, 0 quality failures, all lengths in range); the 2 histories that failed in run 1 succeeded at attempt 3. 3.55 GPU-h (~1.8 h wall). Known v3.3 issues remain: rewrite meta-talk in 13/90 histories, 13% of user turns open with "Sure,", some user turns speak like the assistant. Accepted only as provisional data for Person C | Kaggle verification report; local structure/request/role checks; meta-talk scan |
 
 ## Update Rules
 
@@ -316,3 +346,9 @@ When completing work:
 3. Record the command or test used for verification.
 4. Mark blocked items with `[!]` and describe the blocking decision.
 5. Do not mark team integration complete until all three modules run together.
+| 2026-11-18 | Repository cleanup: review records moved to `docs/reviews/`; five-task pilot section removed from the main notebook (replaced by the 15-dev-task notebook); provisional dev cases, metadata, and verification report added under `data/stage2/provisional/` with a README on purpose and known problems; README, data README, runbook, and history-generation status updated | Handoff checker and unit tests |
+| 2026-11-18 | Drafted the 20 history-dependent requests: selection policy, records with exact removed details and blocked terms, verifier (also in the handoff checker), review sheet, and method doc `docs/history_dependent_requests.md`. Condition matrix still a team decision | `verify_history_dependent_requests` passes; 10 new unit tests |
+| 2026-11-18 | Reviewed all 20 dependent requests (assisted, at Person A's request): 10 accepted, 10 revised to remove wording that still revealed the task type; leaking words added to `blocked_terms` | `verify_history_dependent_requests --require-reviewed` passes |
+| 2026-11-18 | Added `src/analysis/analyze_runs.py` and `docs/analysis.md`: summary tables, each condition vs. No History, Related vs. Unrelated, strategy vs. strategy, single/multi-label split, failure counts, per-case CSV; paired by task with seeded bootstrap intervals | 12 unit tests; end-to-end run on the 105 provisional dev cases with synthetic predictions (not committed) |
+| 2026-11-19 | Fixed issue #2 handoff problems: Stage 1 and Stage 2 base verifiers rebuild cases/gold from the source and require an exact match plus the `case_id` rule (catches swapped `case_id`s, gold copied from another task, missing tasks); evaluator validates against the v1 schemas, enforces the `case_id` rule, rejects mixed run configurations under both policies, reports malformed inputs without crashing, keeps NDCG finite and the report strict JSON; gold schema requires nonempty `relevance` | `tests/test_handoff_regressions.py` (13 tests: 11 failed before, all pass after); handoff check passes |
+| 2026-11-19 | Issue #2 accepted by teammate re-test; Stage 1 merged to `main` (#8) and `main` merged back into `sijia/dataset`. Step 9 integration marked passed. Fixed the ranking length at exactly 20 IDs (proposal 3.3) in the prediction schema, contract example, smoke predictions, README, and evaluator docs | Full test suite and handoff check pass |

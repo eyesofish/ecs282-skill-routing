@@ -45,9 +45,11 @@ Each JSONL line must match `contracts/v1/prediction.schema.json`:
   "strategy": "query_only",
   "method": "bm25",
   "status": "success",
-  "ranked_skill_ids": ["skill/a", "skill/b"]
+  "ranked_skill_ids": ["skill/a", "skill/b", "...", "skill/t"]
 }
 ```
+
+A successful record lists exactly 20 skill IDs, best first.
 
 An error record must have an empty ranking and a nonempty error message:
 
@@ -81,7 +83,8 @@ Before scoring, the evaluator checks:
   prediction against the wrong answers; such a case file is rejected;
 - every expected `case_id` appears exactly once;
 - no unexpected cases are present;
-- successful rankings are nonempty;
+- successful rankings hold exactly 20 unique IDs (proposal 3.3 keeps the
+  top 20 results; no metric looks beyond rank 20);
 - returned IDs exist in the candidate pool;
 - returned IDs are unique and ordered;
 - error records contain explicit messages;
@@ -95,9 +98,11 @@ report is strict JSON (no `NaN` or `Infinity`); NDCG divides all grades by the
 largest grade before summing, which leaves the value unchanged and keeps it
 finite for very large grades.
 
-Before formal Stage 1 scoring, run `python scripts/data/verify_stage1_cases.py`.
-It rebuilds the five selected cases and their gold labels from the pinned
-source and checks that the supplied records match, in any line order.
+The evaluator does not know which tasks a case file *should* contain. That is
+checked by the data verifiers (`verify_stage1_cases.py`,
+`verify_stage2_base.py`, `verify_stage2_histories.py`), which rebuild the
+expected cases and gold labels from the pinned source and require an exact
+match. Run them before any formal scoring.
 
 The default `--incomplete-policy error` does not aggregate an incomplete run and
 returns a nonzero exit code. This prevents missing or failed cases from silently
@@ -122,3 +127,6 @@ The JSON report contains:
 - per-case status and metrics;
 - macro-average metrics over the expected cases;
 - global validation errors.
+
+To compare runs (conditions, strategies, methods), combine their reports with
+`src/analysis/analyze_runs.py`; see `docs/analysis.md`.

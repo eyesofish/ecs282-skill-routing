@@ -1,0 +1,35 @@
+{
+  "tasks": 15,
+  "cases": 105,
+  "generated_histories": 90,
+  "condition_counts": {
+    "no-history": 15,
+    "related-2000": 15,
+    "related-4000": 15,
+    "related-500": 15,
+    "unrelated-2000": 15,
+    "unrelated-4000": 15,
+    "unrelated-500": 15
+  },
+  "tokenizer_recounted": true,
+  "leakage_flags": 0,
+  "quality_failures": 0,
+  "messages_per_history": {
+    "min": 8,
+    "max": 102
+  },
+  "gold_checked": true,
+  "gold_skill_name_mentions_for_review": [
+    "adaptive-cruise-control__related-500__v1: 'pid controller'",
+    "adaptive-cruise-control__related-2000__v1: 'pid controller'",
+    "adaptive-cruise-control__related-4000__v1: 'pid controller'",
+    "exoplanet-detection-period__related-4000__v1: 'lomb scargle periodogram'",
+    "fix-visual-stability__related-2000__v1: 'react best practices'",
+    "fix-visual-stability__related-4000__v1: 'react best practices'",
+    "spring-boot-jakarta-migration__related-500__v1: 'spring security 6'",
+    "spring-boot-jakarta-migration__related-2000__v1: 'spring security 6'",
+    "spring-boot-jakarta-migration__related-4000__v1: 'spring security 6'",
+    "travel-planning__related-4000__v1: 'search accommodations'",
+    "trend-anomaly-causal-inference__related-4000__v1: 'data cleaning'"
+  ]
+}

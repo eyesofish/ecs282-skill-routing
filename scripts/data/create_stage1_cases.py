@@ -108,9 +108,17 @@ def create_records(
     tasks: dict[str, dict],
     relevance: dict,
     candidate_ids: set[str],
+    *,
+    split: str = "dev",
+    minimum_tasks: int = 3,
+    maximum_tasks: int = 5,
 ) -> tuple[list[dict], list[dict], list[dict]]:
-    if not 3 <= len(selected_task_ids) <= 5:
-        raise CasePreparationError("Stage 1 selection must contain 3-5 tasks")
+    if not minimum_tasks <= len(selected_task_ids) <= maximum_tasks:
+        raise CasePreparationError(
+            f"selection must contain {minimum_tasks}-{maximum_tasks} tasks"
+        )
+    if split not in {"dev", "test"}:
+        raise CasePreparationError(f"unsupported split: {split}")
     if len(selected_task_ids) != len(set(selected_task_ids)):
         raise CasePreparationError("Stage 1 selection contains duplicate task IDs")
 
@@ -178,7 +186,7 @@ def create_records(
                 "schema_version": SCHEMA_VERSION,
                 "case_id": case_id,
                 "task_id": task_id,
-                "split": "dev",
+                "split": split,
                 "condition_id": "no-history",
                 "current_request": current_request,
                 "history": [],

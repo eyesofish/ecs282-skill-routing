@@ -1,0 +1,454 @@
+{
+  "schema_version": "1.0",
+  "artifact": "stage2-test-base",
+  "dataset": {
+    "repo_id": "pipizhao/SkillRouter-Eval-Core",
+    "revision": "20a03920e7f08d76b67af367350d25ef4468198e",
+    "source_url": "https://huggingface.co/datasets/pipizhao/SkillRouter-Eval-Core/tree/20a03920e7f08d76b67af367350d25ef4468198e"
+  },
+  "split": "data/splits/dev_test_split.json",
+  "history_config": "data/config/history_generation_v1.json",
+  "counts": {
+    "tasks": 60,
+    "no_history_cases": 60
+  },
+  "selected_tasks": [
+    {
+      "task_id": "azure-bgp-oscillation-route-leak",
+      "task_type": "clean",
+      "core_gt_count": 1,
+      "source_relevance_count": 3,
+      "graded_relevance_count": 1
+    },
+    {
+      "task_id": "civ6-adjacency-optimizer",
+      "task_type": "clean",
+      "core_gt_count": 4,
+      "source_relevance_count": 11,
+      "graded_relevance_count": 4
+    },
+    {
+      "task_id": "dapt-intrusion-detection",
+      "task_type": "clean",
+      "core_gt_count": 2,
+      "source_relevance_count": 6,
+      "graded_relevance_count": 2
+    },
+    {
+      "task_id": "data-to-d3",
+      "task_type": "clean",
+      "core_gt_count": 1,
+      "source_relevance_count": 2,
+      "graded_relevance_count": 1
+    },
+    {
+      "task_id": "dialogue-parser",
+      "task_type": "clean",
+      "core_gt_count": 1,
+      "source_relevance_count": 3,
+      "graded_relevance_count": 1
+    },
+    {
+      "task_id": "dynamic-object-aware-egomotion",
+      "task_type": "clean",
+      "core_gt_count": 4,
+      "source_relevance_count": 11,
+      "graded_relevance_count": 4
+    },
+    {
+      "task_id": "earthquake-plate-calculation",
+      "task_type": "clean",
+      "core_gt_count": 1,
+      "source_relevance_count": 3,
+      "graded_relevance_count": 1
+    },
+    {
+      "task_id": "econ-detrending-correlation",
+      "task_type": "clean",
+      "core_gt_count": 1,
+      "source_relevance_count": 3,
+      "graded_relevance_count": 1
+    },
+    {
+      "task_id": "energy-ac-optimal-power-flow",
+      "task_type": "clean",
+      "core_gt_count": 3,
+      "source_relevance_count": 5,
+      "graded_relevance_count": 3
+    },
+    {
+      "task_id": "energy-market-pricing",
+      "task_type": "clean",
+      "core_gt_count": 4,
+      "source_relevance_count": 11,
+      "graded_relevance_count": 4
+    },
+    {
+      "task_id": "enterprise-information-search",
+      "task_type": "clean",
+      "core_gt_count": 1,
+      "source_relevance_count": 3,
+      "graded_relevance_count": 1
+    },
+    {
+      "task_id": "find-topk-similiar-chemicals",
+      "task_type": "mixed",
+      "core_gt_count": 2,
+      "source_relevance_count": 8,
+      "graded_relevance_count": 3
+    },
+    {
+      "task_id": "fix-build-agentops",
+      "task_type": "clean",
+      "core_gt_count": 4,
+      "source_relevance_count": 12,
+      "graded_relevance_count": 4
+    },
+    {
+      "task_id": "fix-build-google-auto",
+      "task_type": "clean",
+      "core_gt_count": 3,
+      "source_relevance_count": 9,
+      "graded_relevance_count": 3
+    },
+    {
+      "task_id": "fix-druid-loophole-cve",
+      "task_type": "clean",
+      "core_gt_count": 2,
+      "source_relevance_count": 6,
+      "graded_relevance_count": 2
+    },
+    {
+      "task_id": "fix-erlang-ssh-cve",
+      "task_type": "clean",
+      "core_gt_count": 6,
+      "source_relevance_count": 18,
+      "graded_relevance_count": 6
+    },
+    {
+      "task_id": "flink-query",
+      "task_type": "mixed",
+      "core_gt_count": 1,
+      "source_relevance_count": 5,
+      "graded_relevance_count": 2
+    },
+    {
+      "task_id": "flood-risk-analysis",
+      "task_type": "clean",
+      "core_gt_count": 3,
+      "source_relevance_count": 9,
+      "graded_relevance_count": 3
+    },
+    {
+      "task_id": "gh-repo-analytics",
+      "task_type": "clean",
+      "core_gt_count": 1,
+      "source_relevance_count": 3,
+      "graded_relevance_count": 1
+    },
+    {
+      "task_id": "glm-lake-mendota",
+      "task_type": "clean",
+      "core_gt_count": 3,
+      "source_relevance_count": 9,
+      "graded_relevance_count": 3
+    },
+    {
+      "task_id": "gravitational-wave-detection",
+      "task_type": "clean",
+      "core_gt_count": 2,
+      "source_relevance_count": 6,
+      "graded_relevance_count": 2
+    },
+    {
+      "task_id": "grid-dispatch-operator",
+      "task_type": "clean",
+      "core_gt_count": 3,
+      "source_relevance_count": 8,
+      "graded_relevance_count": 3
+    },
+    {
+      "task_id": "hvac-control",
+      "task_type": "clean",
+      "core_gt_count": 5,
+      "source_relevance_count": 14,
+      "graded_relevance_count": 5
+    },
+    {
+      "task_id": "invoice-fraud-detection",
+      "task_type": "mixed",
+      "core_gt_count": 1,
+      "source_relevance_count": 6,
+      "graded_relevance_count": 3
+    },
+    {
+      "task_id": "jpg-ocr-stat",
+      "task_type": "mixed",
+      "core_gt_count": 3,
+      "source_relevance_count": 13,
+      "graded_relevance_count": 5
+    },
+    {
+      "task_id": "lab-unit-harmonization",
+      "task_type": "clean",
+      "core_gt_count": 1,
+      "source_relevance_count": 1,
+      "graded_relevance_count": 1
+    },
+    {
+      "task_id": "lake-warming-attribution",
+      "task_type": "clean",
+      "core_gt_count": 4,
+      "source_relevance_count": 12,
+      "graded_relevance_count": 4
+    },
+    {
+      "task_id": "latex-formula-extraction",
+      "task_type": "mixed",
+      "core_gt_count": 1,
+      "source_relevance_count": 5,
+      "graded_relevance_count": 2
+    },
+    {
+      "task_id": "lean4-proof",
+      "task_type": "mixed",
+      "core_gt_count": 2,
+      "source_relevance_count": 17,
+      "graded_relevance_count": 6
+    },
+    {
+      "task_id": "manufacturing-codebook-normalization",
+      "task_type": "mixed",
+      "core_gt_count": 1,
+      "source_relevance_count": 6,
+      "graded_relevance_count": 2
+    },
+    {
+      "task_id": "manufacturing-equipment-maintenance",
+      "task_type": "mixed",
+      "core_gt_count": 2,
+      "source_relevance_count": 9,
+      "graded_relevance_count": 3
+    },
+    {
+      "task_id": "mario-coin-counting",
+      "task_type": "clean",
+      "core_gt_count": 3,
+      "source_relevance_count": 8,
+      "graded_relevance_count": 3
+    },
+    {
+      "task_id": "mars-clouds-clustering",
+      "task_type": "clean",
+      "core_gt_count": 3,
+      "source_relevance_count": 8,
+      "graded_relevance_count": 3
+    },
+    {
+      "task_id": "mhc-layer-impl",
+      "task_type": "clean",
+      "core_gt_count": 3,
+      "source_relevance_count": 9,
+      "graded_relevance_count": 3
+    },
+    {
+      "task_id": "multilingual-video-dubbing",
+      "task_type": "clean",
+      "core_gt_count": 6,
+      "source_relevance_count": 18,
+      "graded_relevance_count": 6
+    },
+    {
+      "task_id": "organize-messy-files",
+      "task_type": "mixed",
+      "core_gt_count": 2,
+      "source_relevance_count": 13,
+      "graded_relevance_count": 5
+    },
+    {
+      "task_id": "parallel-tfidf-search",
+      "task_type": "clean",
+      "core_gt_count": 3,
+      "source_relevance_count": 8,
+      "graded_relevance_count": 3
+    },
+    {
+      "task_id": "pddl-tpp-planning",
+      "task_type": "clean",
+      "core_gt_count": 1,
+      "source_relevance_count": 3,
+      "graded_relevance_count": 1
+    },
+    {
+      "task_id": "pedestrian-traffic-counting",
+      "task_type": "clean",
+      "core_gt_count": 4,
+      "source_relevance_count": 11,
+      "graded_relevance_count": 4
+    },
+    {
+      "task_id": "pg-essay-to-audiobook",
+      "task_type": "clean",
+      "core_gt_count": 4,
+      "source_relevance_count": 10,
+      "graded_relevance_count": 4
+    },
+    {
+      "task_id": "powerlifting-coef-calc",
+      "task_type": "mixed",
+      "core_gt_count": 2,
+      "source_relevance_count": 9,
+      "graded_relevance_count": 3
+    },
+    {
+      "task_id": "python-scala-translation",
+      "task_type": "clean",
+      "core_gt_count": 6,
+      "source_relevance_count": 16,
+      "graded_relevance_count": 6
+    },
+    {
+      "task_id": "quantum-numerical-simulation",
+      "task_type": "clean",
+      "core_gt_count": 1,
+      "source_relevance_count": 3,
+      "graded_relevance_count": 1
+    },
+    {
+      "task_id": "r2r-mpc-control",
+      "task_type": "clean",
+      "core_gt_count": 4,
+      "source_relevance_count": 12,
+      "graded_relevance_count": 4
+    },
+    {
+      "task_id": "sec-financial-report",
+      "task_type": "clean",
+      "core_gt_count": 2,
+      "source_relevance_count": 6,
+      "graded_relevance_count": 2
+    },
+    {
+      "task_id": "seismic-phase-picking",
+      "task_type": "mixed",
+      "core_gt_count": 4,
+      "source_relevance_count": 14,
+      "graded_relevance_count": 5
+    },
+    {
+      "task_id": "setup-fuzzing-py",
+      "task_type": "clean",
+      "core_gt_count": 3,
+      "source_relevance_count": 9,
+      "graded_relevance_count": 3
+    },
+    {
+      "task_id": "simpo-code-reproduction",
+      "task_type": "mixed",
+      "core_gt_count": 1,
+      "source_relevance_count": 5,
+      "graded_relevance_count": 2
+    },
+    {
+      "task_id": "software-dependency-audit",
+      "task_type": "clean",
+      "core_gt_count": 3,
+      "source_relevance_count": 9,
+      "graded_relevance_count": 3
+    },
+    {
+      "task_id": "speaker-diarization-subtitles",
+      "task_type": "clean",
+      "core_gt_count": 4,
+      "source_relevance_count": 12,
+      "graded_relevance_count": 4
+    },
+    {
+      "task_id": "suricata-custom-exfil",
+      "task_type": "clean",
+      "core_gt_count": 3,
+      "source_relevance_count": 9,
+      "graded_relevance_count": 3
+    },
+    {
+      "task_id": "syzkaller-ppdev-syzlang",
+      "task_type": "clean",
+      "core_gt_count": 3,
+      "source_relevance_count": 7,
+      "graded_relevance_count": 3
+    },
+    {
+      "task_id": "taxonomy-tree-merge",
+      "task_type": "clean",
+      "core_gt_count": 1,
+      "source_relevance_count": 3,
+      "graded_relevance_count": 1
+    },
+    {
+      "task_id": "threejs-structure-parser",
+      "task_type": "clean",
+      "core_gt_count": 2,
+      "source_relevance_count": 6,
+      "graded_relevance_count": 2
+    },
+    {
+      "task_id": "threejs-to-obj",
+      "task_type": "clean",
+      "core_gt_count": 2,
+      "source_relevance_count": 6,
+      "graded_relevance_count": 2
+    },
+    {
+      "task_id": "video-filler-word-remover",
+      "task_type": "clean",
+      "core_gt_count": 3,
+      "source_relevance_count": 8,
+      "graded_relevance_count": 3
+    },
+    {
+      "task_id": "video-silence-remover",
+      "task_type": "clean",
+      "core_gt_count": 7,
+      "source_relevance_count": 21,
+      "graded_relevance_count": 7
+    },
+    {
+      "task_id": "video-tutorial-indexer",
+      "task_type": "clean",
+      "core_gt_count": 1,
+      "source_relevance_count": 3,
+      "graded_relevance_count": 1
+    },
+    {
+      "task_id": "virtualhome-agent-planning",
+      "task_type": "clean",
+      "core_gt_count": 1,
+      "source_relevance_count": 3,
+      "graded_relevance_count": 1
+    },
+    {
+      "task_id": "xlsx-recover-data",
+      "task_type": "mixed",
+      "core_gt_count": 1,
+      "source_relevance_count": 6,
+      "graded_relevance_count": 2
+    }
+  ],
+  "outputs": {
+    "cases": {
+      "path": "data/stage2/test_no_history_cases.jsonl",
+      "bytes": 97024,
+      "sha256": "a2c80544412a32159e2d1aff5078ab48d84ef6995e84505b4baafdaad6936504"
+    },
+    "gold": {
+      "path": "data/stage2/test_gold.jsonl",
+      "bytes": 13437,
+      "sha256": "5acb4b3939e0926c359a4a0380817d9c65626f75b3a5804eaedccb85c63e996d"
+    },
+    "donors": {
+      "path": "data/stage2/unrelated_donors.json",
+      "bytes": 8643,
+      "sha256": "871482a53e84badeb4a98b25b2fb6f35fea07e0cf4b88780843ce423ff2edaba"
+    }
+  }
+}

@@ -30,7 +30,7 @@
   "allOf": [
     {
       "if": {"properties": {"status": {"const": "success"}}},
-      "then": {"properties": {"ranked_skill_ids": {"minItems": 1}}}
+      "then": {"properties": {"ranked_skill_ids": {"minItems": 20, "maxItems": 20}}}
     },
     {
       "if": {"properties": {"status": {"const": "error"}}},

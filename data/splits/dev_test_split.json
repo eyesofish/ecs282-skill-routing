@@ -1,0 +1,160 @@
+{
+  "schema_version": "1.0",
+  "artifact": "scored-core-dev-test-split",
+  "dataset": {
+    "repo_id": "pipizhao/SkillRouter-Eval-Core",
+    "revision": "20a03920e7f08d76b67af367350d25ef4468198e",
+    "source_url": "https://huggingface.co/datasets/pipizhao/SkillRouter-Eval-Core/tree/20a03920e7f08d76b67af367350d25ef4468198e"
+  },
+  "policy": {
+    "path": "data/config/dev_test_split_policy.json",
+    "seed": 282,
+    "selection_method": "mandatory dev tasks plus SHA-256(seed:task_id) within strata",
+    "scored_task_rule": "task_type != generic_only and core_gt_ids is nonempty",
+    "stratum_targets": {
+      "clean_single": 3,
+      "clean_multi": 9,
+      "mixed_single": 2,
+      "mixed_multi": 1
+    }
+  },
+  "mandatory_stage1_dev_task_ids": [
+    "3d-scan-calc",
+    "citation-check",
+    "crystallographic-wyckoff-position-analysis",
+    "adaptive-cruise-control",
+    "earthquake-phase-association"
+  ],
+  "dev_task_ids": [
+    "3d-scan-calc",
+    "adaptive-cruise-control",
+    "citation-check",
+    "crystallographic-wyckoff-position-analysis",
+    "earthquake-phase-association",
+    "exoplanet-detection-period",
+    "fix-visual-stability",
+    "jax-computing-basics",
+    "manufacturing-fjsp-optimization",
+    "paper-anonymizer",
+    "react-performance-debugging",
+    "scheduling-email-assistant",
+    "spring-boot-jakarta-migration",
+    "travel-planning",
+    "trend-anomaly-causal-inference"
+  ],
+  "test_task_ids": [
+    "azure-bgp-oscillation-route-leak",
+    "civ6-adjacency-optimizer",
+    "dapt-intrusion-detection",
+    "data-to-d3",
+    "dialogue-parser",
+    "dynamic-object-aware-egomotion",
+    "earthquake-plate-calculation",
+    "econ-detrending-correlation",
+    "energy-ac-optimal-power-flow",
+    "energy-market-pricing",
+    "enterprise-information-search",
+    "find-topk-similiar-chemicals",
+    "fix-build-agentops",
+    "fix-build-google-auto",
+    "fix-druid-loophole-cve",
+    "fix-erlang-ssh-cve",
+    "flink-query",
+    "flood-risk-analysis",
+    "gh-repo-analytics",
+    "glm-lake-mendota",
+    "gravitational-wave-detection",
+    "grid-dispatch-operator",
+    "hvac-control",
+    "invoice-fraud-detection",
+    "jpg-ocr-stat",
+    "lab-unit-harmonization",
+    "lake-warming-attribution",
+    "latex-formula-extraction",
+    "lean4-proof",
+    "manufacturing-codebook-normalization",
+    "manufacturing-equipment-maintenance",
+    "mario-coin-counting",
+    "mars-clouds-clustering",
+    "mhc-layer-impl",
+    "multilingual-video-dubbing",
+    "organize-messy-files",
+    "parallel-tfidf-search",
+    "pddl-tpp-planning",
+    "pedestrian-traffic-counting",
+    "pg-essay-to-audiobook",
+    "powerlifting-coef-calc",
+    "python-scala-translation",
+    "quantum-numerical-simulation",
+    "r2r-mpc-control",
+    "sec-financial-report",
+    "seismic-phase-picking",
+    "setup-fuzzing-py",
+    "simpo-code-reproduction",
+    "software-dependency-audit",
+    "speaker-diarization-subtitles",
+    "suricata-custom-exfil",
+    "syzkaller-ppdev-syzlang",
+    "taxonomy-tree-merge",
+    "threejs-structure-parser",
+    "threejs-to-obj",
+    "video-filler-word-remover",
+    "video-silence-remover",
+    "video-tutorial-indexer",
+    "virtualhome-agent-planning",
+    "xlsx-recover-data"
+  ],
+  "counts": {
+    "all_scored": {
+      "total": 75,
+      "task_type": {
+        "clean": 59,
+        "mixed": 16
+      },
+      "label_kind": {
+        "multi": 51,
+        "single": 24
+      },
+      "stratum": {
+        "clean_multi": 43,
+        "clean_single": 16,
+        "mixed_multi": 8,
+        "mixed_single": 8
+      }
+    },
+    "dev": {
+      "total": 15,
+      "task_type": {
+        "clean": 12,
+        "mixed": 3
+      },
+      "label_kind": {
+        "multi": 10,
+        "single": 5
+      },
+      "stratum": {
+        "clean_multi": 9,
+        "clean_single": 3,
+        "mixed_multi": 1,
+        "mixed_single": 2
+      }
+    },
+    "test": {
+      "total": 60,
+      "task_type": {
+        "clean": 47,
+        "mixed": 13
+      },
+      "label_kind": {
+        "multi": 41,
+        "single": 19
+      },
+      "stratum": {
+        "clean_multi": 34,
+        "clean_single": 13,
+        "mixed_multi": 7,
+        "mixed_single": 6
+      }
+    }
+  }
+}

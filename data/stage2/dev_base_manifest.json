@@ -1,0 +1,139 @@
+{
+  "schema_version": "1.0",
+  "artifact": "stage2-dev-base",
+  "dataset": {
+    "repo_id": "pipizhao/SkillRouter-Eval-Core",
+    "revision": "20a03920e7f08d76b67af367350d25ef4468198e",
+    "source_url": "https://huggingface.co/datasets/pipizhao/SkillRouter-Eval-Core/tree/20a03920e7f08d76b67af367350d25ef4468198e"
+  },
+  "split": "data/splits/dev_test_split.json",
+  "history_config": "data/config/history_generation_v1.json",
+  "counts": {
+    "tasks": 15,
+    "no_history_cases": 15
+  },
+  "selected_tasks": [
+    {
+      "task_id": "3d-scan-calc",
+      "task_type": "clean",
+      "core_gt_count": 1,
+      "source_relevance_count": 3,
+      "graded_relevance_count": 1
+    },
+    {
+      "task_id": "adaptive-cruise-control",
+      "task_type": "clean",
+      "core_gt_count": 5,
+      "source_relevance_count": 14,
+      "graded_relevance_count": 5
+    },
+    {
+      "task_id": "citation-check",
+      "task_type": "clean",
+      "core_gt_count": 1,
+      "source_relevance_count": 2,
+      "graded_relevance_count": 1
+    },
+    {
+      "task_id": "crystallographic-wyckoff-position-analysis",
+      "task_type": "clean",
+      "core_gt_count": 2,
+      "source_relevance_count": 6,
+      "graded_relevance_count": 2
+    },
+    {
+      "task_id": "earthquake-phase-association",
+      "task_type": "mixed",
+      "core_gt_count": 4,
+      "source_relevance_count": 13,
+      "graded_relevance_count": 5
+    },
+    {
+      "task_id": "exoplanet-detection-period",
+      "task_type": "clean",
+      "core_gt_count": 5,
+      "source_relevance_count": 13,
+      "graded_relevance_count": 5
+    },
+    {
+      "task_id": "fix-visual-stability",
+      "task_type": "clean",
+      "core_gt_count": 3,
+      "source_relevance_count": 9,
+      "graded_relevance_count": 3
+    },
+    {
+      "task_id": "jax-computing-basics",
+      "task_type": "clean",
+      "core_gt_count": 1,
+      "source_relevance_count": 3,
+      "graded_relevance_count": 1
+    },
+    {
+      "task_id": "manufacturing-fjsp-optimization",
+      "task_type": "mixed",
+      "core_gt_count": 1,
+      "source_relevance_count": 6,
+      "graded_relevance_count": 2
+    },
+    {
+      "task_id": "paper-anonymizer",
+      "task_type": "mixed",
+      "core_gt_count": 1,
+      "source_relevance_count": 5,
+      "graded_relevance_count": 2
+    },
+    {
+      "task_id": "react-performance-debugging",
+      "task_type": "clean",
+      "core_gt_count": 2,
+      "source_relevance_count": 6,
+      "graded_relevance_count": 2
+    },
+    {
+      "task_id": "scheduling-email-assistant",
+      "task_type": "clean",
+      "core_gt_count": 3,
+      "source_relevance_count": 9,
+      "graded_relevance_count": 3
+    },
+    {
+      "task_id": "spring-boot-jakarta-migration",
+      "task_type": "clean",
+      "core_gt_count": 5,
+      "source_relevance_count": 14,
+      "graded_relevance_count": 5
+    },
+    {
+      "task_id": "travel-planning",
+      "task_type": "clean",
+      "core_gt_count": 6,
+      "source_relevance_count": 18,
+      "graded_relevance_count": 6
+    },
+    {
+      "task_id": "trend-anomaly-causal-inference",
+      "task_type": "clean",
+      "core_gt_count": 4,
+      "source_relevance_count": 12,
+      "graded_relevance_count": 4
+    }
+  ],
+  "outputs": {
+    "cases": {
+      "path": "data/stage2/dev_no_history_cases.jsonl",
+      "bytes": 24931,
+      "sha256": "9c1c5a48af6f8eeb4aac80a93dd0fba3cd120cd37e24b1c96f188a95b9b45743"
+    },
+    "gold": {
+      "path": "data/stage2/dev_gold.jsonl",
+      "bytes": 3646,
+      "sha256": "3dc8f189382f74c6a863629aa8685fb056822dc41cced39878b07fe665a364ba"
+    },
+    "donors": {
+      "path": "data/stage2/dev_unrelated_donors.json",
+      "bytes": 2383,
+      "sha256": "30c1ab856ac4b29aa59cb765c1aab181935b891cc305cceed2dbf4c4e66147f1"
+    }
+  }
+}
