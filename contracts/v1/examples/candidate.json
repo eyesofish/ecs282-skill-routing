@@ -1,0 +1,6 @@
+{
+  "skill_id": "gt/mesh-analysis",
+  "name": "Mesh Analysis",
+  "description": "Analyze 3D mesh geometry and physical properties.",
+  "body": "Instructions for inspecting mesh geometry and computing derived properties."
+}

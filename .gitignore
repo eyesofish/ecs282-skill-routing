@@ -1,0 +1,11 @@
+# Downloaded and generated dataset artifacts are reproducible and too large for Git.
+/data/raw/
+/data/processed/*.jsonl
+/data/processed/*.tmp
+/data/stage1/reports/
+
+# Python caches and test artifacts.
+__pycache__/
+*.py[cod]
+.pytest_cache/
+/.test-tmp/
