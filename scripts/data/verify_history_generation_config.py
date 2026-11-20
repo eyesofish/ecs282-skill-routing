@@ -12,7 +12,7 @@ from pathlib import Path
 from scripts.data.history_tokenization import accepted_token_range
 
 
-ACTIVE_CONFIG_ID = "history-generation-v3.3"
+ACTIVE_CONFIG_ID = "history-generation-v3.4"
 EXPECTED_TARGETS = [500, 2000, 4000]
 EXPECTED_CASES = 420
 REQUIRED_TURN_PLACEHOLDERS = {
@@ -133,6 +133,9 @@ def verify_config(config: dict, repository_root: Path) -> list[tuple[int, int]]:
         raise ConfigError("every user goal must contain {fact}")
     if not skeleton.get("assistant_goals") or not skeleton.get("extension_goal"):
         raise ConfigError("skeleton needs assistant goals and an extension goal")
+    required_goal = skeleton.get("required_facts_goal")
+    if not isinstance(required_goal, str) or "{required}" not in required_goal:
+        raise ConfigError("skeleton needs a required_facts_goal containing {required}")
     if not skeleton.get("assistant_summary_goal"):
         raise ConfigError("skeleton needs an assistant_summary_goal")
     summary_every = skeleton.get("summary_every")
@@ -141,6 +144,15 @@ def verify_config(config: dict, repository_root: Path) -> list[tuple[int, int]]:
     if not all(goal.lower().startswith(("ask", "as someone", "say", "introduce"))
                for goal in user_goals):
         raise ConfigError("every user goal must ask the user to ask a question")
+
+    dependent = decisions.get("dependent_histories")
+    if not isinstance(dependent, dict):
+        raise ConfigError("dependent_histories settings are missing")
+    types = dependent.get("history_types")
+    if not isinstance(types, list) or not types or set(types) - {"related"}:
+        raise ConfigError("dependent histories support only the related type")
+    if not (repository_root / str(dependent.get("requests"))).exists():
+        raise ConfigError(f"dependent request file not found: {dependent.get('requests')}")
 
     fact_cards = decisions.get("fact_cards")
     if not isinstance(fact_cards, dict) or set(fact_cards) != {"dev", "test"}:

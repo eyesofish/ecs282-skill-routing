@@ -14,12 +14,15 @@ from scripts.data.generate_histories import (
     goal_fact_schedule,
     stable_seed,
     checkpoint_success_is_safe,
+    dependent_base_cases,
     fit_to_cap,
     generate_one,
     materialize_cases,
     next_history_attempt,
+    plan_dependent_jobs,
     plan_jobs,
     render_turn_prompt,
+    required_fact_groups,
 )
 from scripts.data.history_tokenization import count_history_tokens
 
@@ -252,7 +255,11 @@ class GenerateHistoriesTest(unittest.TestCase):
         )
         self.assertEqual(record["status"], "success")
         self.assertGreaterEqual(record["rejected_turn_drafts"], 2)
-        self.assertIn("previous draft was rejected", model.prompts[0])
+        # v3.4: the feedback states the problem without the words "draft" or
+        # "rejected", which the model answered in v3.3 ("here's a revised draft").
+        feedback = model.prompts[0].split("Avoid this problem:", 1)[1]
+        self.assertIn("Output only the message text itself", feedback)
+        self.assertNotIn("draft", feedback)
         joined = " ".join(m["content"] for m in record["history"])
         self.assertNotIn("返回", joined)
         self.assertNotIn("```", joined)
@@ -328,6 +335,122 @@ class GenerateHistoriesTest(unittest.TestCase):
             {"role": "assistant", "content": "I would rather not do that."},
         ]
         self.assertFalse(checkpoint_success_is_safe(leaked, job, CONFIG_ID))
+
+    def test_user_acknowledgement_and_meta_preamble_are_removed(self) -> None:
+        model = FakeModel()
+
+        def chatty(prompt: str, max_new_tokens: int, seed: int | None = None) -> str:
+            text = model(prompt, max_new_tokens, seed)
+            if is_user_prompt(prompt):
+                return "Sure, here's a revised draft addressing your request:\n\n" + text
+            return text
+
+        record = generate_one(
+            self.job("a__related-500__v1"), TEMPLATE, SKELETON, WhitespaceTokenizer(),
+            chatty, GENERATION, tolerance=0.05, max_history_attempts=1,
+        )
+        self.assertEqual(record["status"], "success")
+        for message in record["history"]:
+            self.assertNotIn("revised draft", message["content"])
+            self.assertFalse(message["content"].lower().startswith("sure"))
+
+
+class RequiredFactModel(FakeModel):
+    """Copies the quoted required facts of the goal into user turns."""
+
+    def __call__(self, prompt: str, max_new_tokens: int, seed: int | None = None) -> str:
+        text = super().__call__(prompt, max_new_tokens, seed)
+        if not is_user_prompt(prompt) or "copied word for word" not in prompt:
+            return text
+        goal = prompt.split("copied word for word", 1)[1].split("\nLength:", 1)[0]
+        facts = re.findall(r'"([^"]+)"', goal)
+        return "My project involves " + "; ".join(facts) + ". " + text
+
+
+class DependentHistoryTest(unittest.TestCase):
+    def setUp(self) -> None:
+        request = (
+            "Parse the binary STL file /root/scan.stl, find the largest connected "
+            "component, and write the mass to /root/mass_report.json."
+        )
+        self.base = [
+            {
+                "schema_version": "1.0", "case_id": "a__no-history__v1", "task_id": "a",
+                "split": "test", "condition_id": "no-history",
+                "current_request": request, "history": [],
+            }
+        ]
+        self.cards = {"a": {"task_id": "a", "facts": [
+            "Parse the binary STL file /root/scan.stl",
+            "find the largest connected component",
+            "write the mass to /root/mass_report.json",
+        ]}}
+        self.dependent = [{
+            "task_id": "a",
+            "dependent_request": "Please run the analysis we discussed on the scan I shared earlier.",
+            "removed_details": [
+                "binary STL file /root/scan.stl",
+                "find the largest connected component",
+                "/root/mass_report.json",
+                "write the mass",
+            ],
+        }]
+
+    def test_plans_related_dependent_jobs_only(self) -> None:
+        jobs = plan_dependent_jobs(self.base, self.dependent, self.cards)
+        self.assertEqual([job.case_id for job in jobs], [
+            "a__dependent-related-500__v1",
+            "a__dependent-related-2000__v1",
+            "a__dependent-related-4000__v1",
+        ])
+        self.assertEqual(jobs[0].current_request, self.dependent[0]["dependent_request"])
+        self.assertEqual(jobs[0].source_request, self.base[0]["current_request"])
+        with self.assertRaises(GenerationError):
+            plan_dependent_jobs(self.base, self.dependent, self.cards, ("unrelated",))
+        broken = [dict(self.dependent[0], removed_details=["not in the request"])]
+        with self.assertRaises(GenerationError):
+            plan_dependent_jobs(self.base, broken, self.cards)
+        cases = dependent_base_cases(self.base, self.dependent)
+        self.assertEqual(cases[0]["case_id"], "a__dependent-no-history__v1")
+        self.assertEqual(cases[0]["history"], [])
+
+    def test_required_facts_are_grouped_for_the_earliest_user_turns(self) -> None:
+        groups = required_fact_groups(tuple(self.dependent[0]["removed_details"]))
+        self.assertEqual(sum(len(group) for group in groups), 4)
+        self.assertTrue(all(len(group) <= 3 for group in groups))
+        long_facts = tuple(" ".join(["word"] * 20) + f" {i}" for i in range(3))
+        self.assertEqual(len(required_fact_groups(long_facts)), 3)
+
+    def test_dependent_history_contains_every_required_fact(self) -> None:
+        for target in (500, 2000):
+            job = next(
+                job for job in plan_dependent_jobs(self.base, self.dependent, self.cards)
+                if job.target_tokens == target
+            )
+            record = generate_one(
+                job, TEMPLATE, SKELETON, WhitespaceTokenizer(), RequiredFactModel(),
+                GENERATION, tolerance=0.05, max_history_attempts=1,
+            )
+            self.assertEqual(record["status"], "success", record.get("error"))
+            positions = record["required_fact_message_index"]
+            self.assertEqual(set(positions), set(self.dependent[0]["removed_details"]))
+            self.assertTrue(all(index is not None and index <= 2 for index in positions.values()))
+            record["config_id"] = CONFIG_ID
+            self.assertTrue(checkpoint_success_is_safe(record, job, CONFIG_ID))
+            stripped = dict(record, history=[
+                {"role": "user", "content": "How should I begin?"},
+                {"role": "assistant", "content": "Start with the file."},
+            ])
+            self.assertFalse(checkpoint_success_is_safe(stripped, job, CONFIG_ID))
+
+    def test_model_that_ignores_required_facts_fails(self) -> None:
+        job = plan_dependent_jobs(self.base, self.dependent, self.cards)[0]
+        record = generate_one(
+            job, TEMPLATE, SKELETON, WhitespaceTokenizer(), FakeModel(),
+            GENERATION, tolerance=0.05, max_history_attempts=1,
+        )
+        self.assertEqual(record["status"], "error")
+        self.assertIn("exact phrases", record["error"])
 
 
 if __name__ == "__main__":

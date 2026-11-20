@@ -43,6 +43,8 @@ from scripts.data.create_stage1_cases import write_jsonl
 from scripts.data.history_quality import (
     clean_turn,
     history_issues,
+    missing_required_facts,
+    strip_user_acknowledgement,
     target_only_terms,
     turn_issues,
 )
@@ -57,7 +59,12 @@ from scripts.data.history_tokenization import (
 
 HISTORY_TYPES = ("related", "unrelated")
 TARGET_LENGTHS = (500, 2000, 4000)
-PROMPT_VERSION = "history-v3"
+PROMPT_VERSION = "history-v3.4"
+DEPENDENT_VARIANT = "dependent"
+# Required facts of a history-dependent request are spread over the earliest
+# user turns, at most this many facts and words per turn.
+REQUIRED_FACTS_PER_TURN = 3
+REQUIRED_WORDS_PER_TURN = 30
 REJECTED_DRAFTS_KEY = "__rejected_drafts__"
 _SENTENCE_ENDS = re.compile(r"[.!?][\"')\]]*(?=\s|$)")
 
@@ -79,10 +86,17 @@ class HistoryJob:
     donor_request: str | None
     facts: tuple[str, ...] = ()
     forbidden_terms: frozenset[str] = field(default_factory=frozenset)
+    # History-dependent requests (docs/history_dependent_requests.md): the
+    # final request is the rewritten one, the facts come from the original
+    # request, and every required fact must appear in the user turns.
+    variant: str = ""
+    original_request: str | None = None
+    required_facts: tuple[str, ...] = ()
 
     @property
     def condition_id(self) -> str:
-        return f"{self.history_type}-{self.target_tokens}"
+        base = f"{self.history_type}-{self.target_tokens}"
+        return f"{self.variant}-{base}" if self.variant else base
 
     @property
     def case_id(self) -> str:
@@ -94,7 +108,7 @@ class HistoryJob:
         if self.history_type == "unrelated":
             assert self.donor_request is not None
             return self.donor_request
-        return self.current_request
+        return self.original_request or self.current_request
 
 
 @dataclass(frozen=True)
@@ -252,6 +266,120 @@ def plan_jobs(
     return jobs
 
 
+def dependent_base_cases(base_cases: list[dict], dependent: list[dict]) -> list[dict]:
+    """No History cases of the history-dependent requests (underspecified on purpose)."""
+    split_by_task = {case["task_id"]: case["split"] for case in base_cases}
+    cases = []
+    for record in sorted(dependent, key=lambda item: item["task_id"]):
+        task_id = record["task_id"]
+        if task_id not in split_by_task:
+            raise GenerationError(f"dependent request for unknown task: {task_id}")
+        condition = f"{DEPENDENT_VARIANT}-no-history"
+        cases.append(
+            {
+                "schema_version": "1.0",
+                "case_id": f"{task_id}__{condition}__v1",
+                "task_id": task_id,
+                "split": split_by_task[task_id],
+                "condition_id": condition,
+                "current_request": record["dependent_request"],
+                "history": [],
+            }
+        )
+    return cases
+
+
+def plan_dependent_jobs(
+    base_cases: list[dict],
+    dependent: list[dict],
+    fact_cards: dict[str, dict],
+    history_types: tuple[str, ...] = ("related",),
+    target_lengths: tuple[int, ...] = TARGET_LENGTHS,
+) -> list[HistoryJob]:
+    """Histories for the history-dependent requests.
+
+    The facts and the copy check use the original request; the final request
+    is the rewritten dependent request; the removed details are required
+    facts. Only Related histories are supported: an Unrelated history cannot
+    contain the target's details by definition.
+    """
+    if not history_types or set(history_types) - {"related"}:
+        raise GenerationError("dependent histories support only the related type")
+    requests = {case["task_id"]: case for case in base_cases}
+    jobs: list[HistoryJob] = []
+    for record in sorted(dependent, key=lambda item: item["task_id"]):
+        task_id = record["task_id"]
+        base = requests.get(task_id)
+        if base is None:
+            raise GenerationError(f"dependent request for unknown task: {task_id}")
+        required = tuple(record["removed_details"])
+        if not required:
+            raise GenerationError(f"{task_id}: dependent request has no removed details")
+        missing = missing_required_facts(base["current_request"], required)
+        if missing:
+            raise GenerationError(f"{task_id}: removed details not in the request: {missing}")
+        if task_id not in fact_cards:
+            raise GenerationError(f"no fact card for dependent task {task_id}")
+        for history_type in history_types:
+            for target in target_lengths:
+                if target not in TARGET_LENGTHS:
+                    raise GenerationError(f"unsupported target length: {target}")
+                jobs.append(
+                    HistoryJob(
+                        task_id=task_id,
+                        split=base["split"],
+                        current_request=record["dependent_request"],
+                        history_type=history_type,
+                        target_tokens=target,
+                        donor_task_id=None,
+                        donor_request=None,
+                        facts=tuple(fact_cards[task_id]["facts"]),
+                        variant=DEPENDENT_VARIANT,
+                        original_request=base["current_request"],
+                        required_facts=required,
+                    )
+                )
+    return jobs
+
+
+def required_fact_groups(required: tuple[str, ...]) -> list[tuple[str, ...]]:
+    """Split required facts, in order, into small groups for consecutive user turns."""
+    groups: list[tuple[str, ...]] = []
+    current: list[str] = []
+    words_in_group = 0
+    for fact in required:
+        size = len(fact.split())
+        if current and (
+            len(current) >= REQUIRED_FACTS_PER_TURN
+            or words_in_group + size > REQUIRED_WORDS_PER_TURN
+        ):
+            groups.append(tuple(current))
+            current, words_in_group = [], 0
+        current.append(fact)
+        words_in_group += size
+    if current:
+        groups.append(tuple(current))
+    return groups
+
+
+def required_fact_positions(
+    history: list[dict[str, str]], required: tuple[str, ...]
+) -> dict[str, int | None]:
+    """Index of the first user message that contains each required fact."""
+    positions: dict[str, int | None] = {}
+    for fact in required:
+        positions[fact] = next(
+            (
+                index
+                for index, message in enumerate(history)
+                if message["role"] == "user"
+                and not missing_required_facts(message["content"], (fact,))
+            ),
+            None,
+        )
+    return positions
+
+
 # --------------------------------------------------------------------------
 # Prompt rendering
 # --------------------------------------------------------------------------
@@ -395,6 +523,7 @@ class TurnWriter:
         target_tokens: int,
         cap: int,
         minimum: int,
+        required_facts: tuple[str, ...] = (),
     ) -> str:
         settings = self.settings
         target_words = max(5, round(target_tokens * settings.words_per_token))
@@ -418,10 +547,16 @@ class TurnWriter:
                 recent_limit=settings.recent_messages,
             )
             if reasons:
+                # v3.3 phrased this as "your previous draft was rejected ...
+                # write a new draft", and the model sometimes answered it
+                # ("Sure, here's a revised draft:"). v3.4 states the problem
+                # as a rule and asks for the bare message.
                 prompt += (
-                    "\n\nYour previous draft was rejected because "
+                    "\n\nAvoid this problem: "
                     + "; ".join(reasons)
-                    + ". Write a new draft that fixes this."
+                    + ". Output only the message text itself, exactly as the "
+                    + speaker
+                    + " would send it in the chat. Do not comment on it or on these instructions."
                 )
             # First attempt: greedy. Rewrites: seeded sampling, because a greedy
             # rewrite often repeated the rejected draft (v3.2 Kaggle run). The
@@ -434,6 +569,8 @@ class TurnWriter:
             )
             raw = self.generate(prompt, cap + settings.extra_new_tokens, sample_seed)
             cleaned = clean_turn(raw)
+            if speaker == "user":
+                cleaned = strip_user_acknowledgement(cleaned)
             text = fit_to_cap(cleaned, cap, self.tokenizer)
             if cleaned and not text:
                 reasons = [f"it was too long; stay under {max_words} words"]
@@ -446,6 +583,8 @@ class TurnWriter:
                 forbidden_terms=set(self.job.forbidden_terms) or None,
                 role=speaker,
                 earlier_user_turns=earlier_user,
+                required_facts=required_facts,
+                copy_exempt=self.job.required_facts,
             )
             if text and token_count(self.tokenizer, text) < floor:
                 reasons.append(f"it was too short; write about {target_words} words")
@@ -477,6 +616,7 @@ def assemble_history(
     schedule = goal_fact_schedule(
         skeleton, job.facts, job.donor_task_id or job.task_id, offset
     )
+    required_groups = required_fact_groups(job.required_facts)
     user_index = 0
     while len(history) < settings.max_turns:
         total = sum(counts)
@@ -485,13 +625,23 @@ def assemble_history(
             raise GenerationError("no room left for another user/assistant exchange")
 
         user_cap = min(settings.user_max, room - settings.assistant_min)
+        goal = user_goal(skeleton, job.facts, user_index, schedule)
+        required: tuple[str, ...] = ()
+        user_target = settings.user_target
+        if user_index < len(required_groups):
+            required = required_groups[user_index]
+            goal += " " + skeleton["required_facts_goal"].replace(
+                "{required}", "; ".join(f'"{fact}"' for fact in required)
+            )
+            user_target += sum(token_count(tokenizer, fact) for fact in required)
         user_text = writer.write(
             history=history,
             speaker="user",
-            goal=user_goal(skeleton, job.facts, user_index, schedule),
-            target_tokens=min(settings.user_target, user_cap),
+            goal=goal,
+            target_tokens=min(user_target, user_cap),
             cap=user_cap,
             minimum=min(settings.user_min, user_cap),
+            required_facts=required,
         )
         history.append({"role": "user", "content": user_text})
         counts.append(token_count(tokenizer, user_text))
@@ -543,6 +693,8 @@ def assemble_history(
             counts[-1] = token_count(tokenizer, combined)
 
         if settings.lower <= sum(counts) <= settings.upper:
+            if user_index + 1 < len(required_groups):
+                raise GenerationError("history reached its length before all required facts")
             return history
         user_index += 1
     raise GenerationError(f"history exceeded {settings.max_turns} messages")
@@ -583,6 +735,8 @@ def generate_one(
         "donor_task_id": job.donor_task_id,
         "fact_source_task_id": job.donor_task_id or job.task_id,
     }
+    if job.variant:
+        base_record["variant"] = job.variant
     last_attempt = first_attempt + max_history_attempts - 1
     for attempt in range(first_attempt, last_attempt + 1):
         try:
@@ -594,6 +748,10 @@ def generate_one(
             leakage = find_history_leakage(history, job.current_request)
             if leakage:
                 raise GenerationError("possible leakage: " + ", ".join(leakage))
+            user_text = "\n".join(m["content"] for m in history if m["role"] == "user")
+            missing = missing_required_facts(user_text, job.required_facts)
+            if missing:
+                raise GenerationError(f"required facts missing: {missing}")
             actual = count_history_tokens(history, tokenizer)
             if not lower <= actual <= upper:
                 raise GenerationError(f"actual token count {actual} outside {lower}-{upper}")
@@ -601,8 +759,14 @@ def generate_one(
             errors.append(str(error))
             continue
         rejected_total = stats.pop(REJECTED_DRAFTS_KEY, 0)
+        extra = (
+            {"required_fact_message_index": required_fact_positions(history, job.required_facts)}
+            if job.required_facts
+            else {}
+        )
         return {
             **base_record,
+            **extra,
             "actual_tokens": actual,
             "message_count": len(history),
             "rejected_turn_drafts": rejected_total,
@@ -677,6 +841,7 @@ def checkpoint_success_is_safe(record: dict, job: HistoryJob, config_id: str) ->
         history,
         source_request=job.source_request,
         forbidden_terms=set(job.forbidden_terms) or None,
+        required_facts=job.required_facts,
     )
 
 
@@ -830,6 +995,12 @@ def parse_args() -> argparse.Namespace:
         type=Path,
         default=Path("data/stage2/history_metadata.jsonl"),
     )
+    parser.add_argument(
+        "--dependent-requests",
+        type=Path,
+        help="generate histories for these history-dependent requests instead of "
+        "the main matrix (e.g. data/stage2/history_dependent_requests.jsonl)",
+    )
     parser.add_argument("--task-limit", type=int)
     parser.add_argument("--task-offset", type=int, default=0)
     parser.add_argument("--retry-errors", action="store_true")
@@ -850,6 +1021,15 @@ def main() -> int:
         generation = decisions["generation"]
         proposal = config["proposal_requirements"]
         all_base_cases = read_jsonl(args.base_cases)
+        dependent_records = (
+            read_jsonl(args.dependent_requests) if args.dependent_requests else None
+        )
+        source_base_cases = all_base_cases
+        if dependent_records is not None:
+            # Task selection (--task-offset/--task-limit) runs over the
+            # dependent tasks only.
+            dependent_tasks = {record["task_id"] for record in dependent_records}
+            all_base_cases = [c for c in all_base_cases if c["task_id"] in dependent_tasks]
         if args.task_offset < 0:
             raise GenerationError("task-offset must be nonnegative")
         ordered_base_cases = sorted(all_base_cases, key=lambda item: item["task_id"])
@@ -864,13 +1044,28 @@ def main() -> int:
         if not base_cases:
             raise GenerationError("task selection is empty")
         fact_cards = {card["task_id"]: card for card in read_jsonl(args.fact_cards)}
-        jobs = plan_jobs(
-            all_base_cases,
-            load_donor_map(args.donors),
-            fact_cards,
-            tuple(proposal["history_types"]),
-            tuple(proposal["target_lengths_tokens"]),
-        )
+        if dependent_records is not None:
+            jobs = plan_dependent_jobs(
+                source_base_cases,
+                dependent_records,
+                fact_cards,
+                tuple(decisions["dependent_histories"]["history_types"]),
+                tuple(proposal["target_lengths_tokens"]),
+            )
+            selected = {case["task_id"] for case in base_cases}
+            base_cases = [
+                case
+                for case in dependent_base_cases(source_base_cases, dependent_records)
+                if case["task_id"] in selected
+            ]
+        else:
+            jobs = plan_jobs(
+                all_base_cases,
+                load_donor_map(args.donors),
+                fact_cards,
+                tuple(proposal["history_types"]),
+                tuple(proposal["target_lengths_tokens"]),
+            )
         if selected_task_ids is not None:
             jobs = [job for job in jobs if job.task_id in selected_task_ids]
         print(f"config: {config_id}")

@@ -296,6 +296,7 @@ GPU generation itself runs on Kaggle; see `docs/kaggle_history_runbook.md`.
 | history-generation-v3.1 | 2026-11-14 | User/assistant floors 40/60 → 15/40 tokens; "too short" only below half the target; `max_turns` 60 → 120; rejection reasons recorded in metadata and the log | First Kaggle run: Qwen writes ~20–35-token user questions, so every 500-token history failed with "too short" and the 2,000-token history needed 15 rewrites; 4,000-token histories would have hit the 60-message limit |
 | history-generation-v3.2 | 2026-11-14 | User turns must be questions (checked); assistant must correct conflicts with the notes; 12 question-form user goals; shuffled goal × fact schedule; summaries every 8th assistant turn; near-duplicate user-question check; fact cards keep `__init__` and file-name context | v3.1 smoke test passed the automated checks but failed manual review: user-proposed methods contradicted the task and the assistant agreed, the same questions recurred every ~6 turns, and a fact-card bug produced `init` (see `docs/reviews/v3_smoke_tests_2026-11-14.md`) |
 | history-generation-v3.3 | 2026-11-14 | Copy check 8 → 10 consecutive words; user turns may be polite requests as well as questions; rewrites use seeded sampling (temperature 0.7, top_p 0.9); 4 drafts per turn | v3.2 Kaggle run, stopped after 2 of 12 histories: `related-2000` failed because one assistant turn was rejected 3 times for the 8-word technical phrase "identify the largest connected component by filtering out"; 8 "must ask a question" rejections for "Could you explain …." turns; greedy rewrites repeated the rejected draft |
+| history-generation-v3.4 | 2026-11-20 | Turn prompt rewritten (user owns the project, notes are fixed facts, no lists/bold, no drafts or versions); first goal in the first person; goals 4 and 9 ask about implementation mistakes instead of whether a fact is right; new checks reject meta-talk ("revised draft"), prompt echo ("What this message should do:"), lists and bold, user turns that open with Sure/Certainly or sound like the assistant, and user turns that question a task fact not in the request; leading "Sure," and meta preambles are stripped before checking; rewrite feedback no longer says "draft"; required-facts support for history-dependent requests (`--dependent-requests`) | v3.3 15-dev-task run review: meta-talk in 10/90 histories, prompt echo 1, lists 6, user turns opening with an acknowledgement 264/2,050, assistant-like user turns 19, bad first user turn in 58/90 (baseline in `data/stage2/provisional/dev15_v3.3_style_report.json`) |
 
 **Retry fix (2026-11-16, same `config_id`).** In the 15-dev-task run, 88 of
 90 histories succeeded. The other two (`exoplanet-detection-period__unrelated-4000`,
@@ -325,8 +326,13 @@ regenerated automatically and never mixed with new ones.
   in `data/stage2/provisional/` with a list of known problems: rewrite
   meta-talk in 13/90 histories, user turns opening with "Sure," (13%), user
   turns speaking like the assistant, and occasional contradictions.
-- Next (planned for the end of the project, after the evaluation pipeline
-  works): v3.4 fixes for these problems, an API model backend, a model
+- **v3.4 (2026-11-20, local only):** fixes for the problems above, with
+  regression tests copied from the v3.3 output, and generator support for
+  history-dependent requests. Not yet run on Kaggle. To judge it, rebuild the
+  bundle and run `notebooks/stage2_dev15_two_gpu_kaggle.ipynb`
+  (`PREFIX='dev15_v34'`); section 5 prints the style report next to the v3.3
+  numbers.
+- Next: an API model backend, a model
   comparison on the dev tasks with blind review, a frozen configuration, and
   then the 420 test cases.
 

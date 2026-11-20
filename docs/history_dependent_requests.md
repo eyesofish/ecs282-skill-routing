@@ -104,5 +104,13 @@ configuration is frozen.
   run. Default proposal: No History plus Related 500/2,000/4,000 = 80 cases.
   Unrelated histories cannot contain the details by definition, so they would
   need a mixed design (unrelated discussion with the details stated once).
-- **Histories.** Generating them needs a generator option that guarantees the
-  removed details appear in the conversation (planned together with v3.4).
+- **Histories.** v3.4 adds `--dependent-requests` to
+  `scripts/data/generate_histories.py`. The removed details become required
+  facts: they are split into groups (at most 3 details and 30 words per turn),
+  added word for word to the earliest user turns, and every turn and the
+  finished history are checked for them (case, quotes, and backticks are
+  ignored). The metadata records which message holds each group. Only Related
+  histories are planned (`implementation_decisions.dependent_histories`,
+  awaiting team confirmation). These 20 requests are test tasks, so their
+  histories must not be used to tune the generator; test the option on dev
+  tasks first.

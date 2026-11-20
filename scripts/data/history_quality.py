@@ -60,6 +60,61 @@ _META_TERMS = re.compile(
     r"message \d+(?: of \d+)?)\b",
     re.IGNORECASE,
 )
+
+# --- v3.4 rules, from the manual review of the v3.3 dev run (2026-11-18) ---
+# Prompt meta-talk: the model answered the rewrite instruction instead of
+# writing the chat message ("Sure, here's a revised draft addressing ...").
+META_TALK = re.compile(
+    # "version" alone is common in real tasks ("the new version of Spring"),
+    # so only "revised/rewritten/improved version" counts; "draft" is rarer.
+    r"\b(?:revised|rewritten|improved) (?:draft|version)\b"
+    r"|\b(?:new|updated|previous|earlier|first) draft\b"
+    r"|\bhere(?:'|’)?s (?:a |an |the |my )?(?:revised |rewritten |updated |improved |new )?"
+    r"(?:draft|version|message|reply|response)\b"
+    r"|\b(?:draft|version) (?:addressing|that (?:fixes|addresses))\b",
+    re.IGNORECASE,
+)
+# Fragments of the generation prompt copied into a message.
+PROMPT_ECHO = re.compile(
+    r"what this message should do|\blength: about\b|never more than \d+ words"
+    r"|background notes|the speaker is\b|write the next message|\bturn goal\b",
+    re.IGNORECASE,
+)
+# Numbered or bulleted list lines and bold text (messages must be prose).
+MARKDOWN_LIST = re.compile(r"(?m)^\s*(?:[-*•]|\d+[.)])\s+\S|\*\*\S")
+# A user turn that opens like an assistant acknowledging a request.
+USER_ACKNOWLEDGEMENT = re.compile(
+    r"^\W*(?:sure|certainly|absolutely|of course|okay|ok|alright|great|"
+    r"happy to help|glad to help|no problem|understood)\b[,!.]?\s*",
+    re.IGNORECASE,
+)
+# Phrases with which a "user" offers help instead of asking for it.
+ASSISTANT_PHRASES = re.compile(
+    r"\bhow (?:can|may) i (?:help|assist)\b|\bi(?:'d| would) (?:love|be happy|be glad) to help\b"
+    r"|\b(?:happy|glad) to (?:help|assist)\b|\bfeel free to ask\b"
+    r"|\blet me know (?:if|how|what) (?:you|i can)\b|\bi can help you\b"
+    r"|\bwhat (?:aspect|part)s? (?:of [^?]*)?(?:might )?(?:you )?(?:find )?(?:confus|unclear)"
+    r"|\bdo you have any (?:other |more )?questions\b",
+    re.IGNORECASE,
+)
+# A user question that casts doubt on a fixed task fact. v3.3 contradictions
+# started with such questions and continued with hallucinated answers. Only
+# flagged when the phrase is not part of the task request itself.
+USER_DOUBT = re.compile(
+    r"\bskip(?:ping)?\b|\bignor(?:e|ing)\b|\binstead of\b|\brather than\b"
+    r"|\bis (?:it|this|that) really\b|\bdo (?:we|i) (?:really|even|actually) need\b"
+    r"|\bis (?:it|this|that) (?:even )?(?:necessary|required)\b",
+    re.IGNORECASE,
+)
+_META_PREAMBLE = re.compile(
+    r"^\W*(?:(?:sure|certainly|okay|ok|absolutely|of course)\W+)?"
+    r"here(?:'|’)?s (?:a |an |the |my )?(?:revised |rewritten |updated |improved |new )?"
+    r"(?:draft|version|message|reply|response)[^\n:]{0,80}:\s*",
+    re.IGNORECASE,
+)
+_NORMALIZE_DROP = re.compile(r"[`\"'“”‘’]")
+_SPACES = re.compile(r"\s+")
+
 _SENTENCE_END = re.compile(r"[.!?][\"')\]]*\s*$")
 _WORD = re.compile(r"[a-z0-9]+")
 
@@ -118,6 +173,8 @@ def clean_turn(text: str) -> str:
     """
     text = _SPECIAL_MARKUP.split(text, maxsplit=1)[0]
     text = _INLINE_ROLE.sub("", text.strip(), count=1)
+    # v3.4: "Sure, here's a revised draft ...:" before the real message.
+    text = strip_meta_preamble(text)
     kept: list[str] = []
     for line in text.splitlines():
         if kept and (_ROLE_LINE.match(line) or _FOREIGN_LETTER.search(line)):
@@ -128,6 +185,49 @@ def clean_turn(text: str) -> str:
     text = "\n".join(kept).strip().strip('"').strip()
     text = re.sub(r"\n{3,}", "\n\n", text)
     return trim_to_last_sentence(text)
+
+
+def strip_meta_preamble(text: str) -> str:
+    """Drop an opening such as "Sure, here's a revised draft addressing X:"."""
+    return _META_PREAMBLE.sub("", text, count=1).lstrip()
+
+
+def strip_user_acknowledgement(text: str) -> str:
+    """Drop "Sure," / "Certainly," at the start of a user turn.
+
+    In v3.3, 13% of user turns opened like this. The rest of the turn is
+    usually a fine question ("Sure, could you explain ...?"), so the word is
+    removed instead of rejecting the whole turn. Turns that still sound like
+    the assistant are rejected by turn_issues.
+    """
+    stripped = USER_ACKNOWLEDGEMENT.sub("", text, count=1)
+    if stripped == text or not stripped:
+        return text
+    return stripped[0].upper() + stripped[1:]
+
+
+def normalize_for_match(text: str) -> str:
+    """Lowercase, drop quotes and backticks, collapse whitespace, drop a final period."""
+    text = _NORMALIZE_DROP.sub("", text.lower())
+    return _SPACES.sub(" ", text).strip().rstrip(".").strip()
+
+
+def missing_required_facts(text: str, required_facts) -> list[str]:
+    """Required facts (history-dependent requests) that do not appear in ``text``.
+
+    The comparison ignores case, quotes, backticks, extra spaces, and a final
+    period, so `/root/answer.json` and /root/answer.json both count.
+    """
+    haystack = normalize_for_match(text)
+    return [fact for fact in required_facts if normalize_for_match(fact) not in haystack]
+
+
+def without_required_facts(text: str, required_facts) -> str:
+    """Remove required facts so the copy check does not punish quoting them."""
+    result = normalize_for_match(text)
+    for fact in required_facts:
+        result = result.replace(normalize_for_match(fact), " ")
+    return result
 
 
 def trim_to_last_sentence(text: str) -> str:
@@ -161,6 +261,8 @@ def turn_issues(
     forbidden_terms: set[str] | None = None,
     role: str | None = None,
     earlier_user_turns: list[str] | None = None,
+    required_facts: tuple[str, ...] = (),
+    copy_exempt: tuple[str, ...] = (),
 ) -> list[str]:
     """Return human-readable reasons why one cleaned turn is unacceptable.
 
@@ -168,7 +270,10 @@ def turn_issues(
     (the target for Related, the donor for Unrelated). ``forbidden_terms`` is
     only used for Unrelated turns: target-only topic words. ``role`` enables
     the user-only rules (must ask a question; must not repeat an earlier
-    question in different words).
+    question in different words; must not sound like the assistant or doubt a
+    task fact). ``required_facts`` must all appear in the turn. Phrases in
+    ``required_facts`` or ``copy_exempt`` are excluded from the copy check,
+    because history-dependent requests copy them on purpose.
     """
     issues: list[str] = []
     if not text.strip():
@@ -184,6 +289,36 @@ def turn_issues(
                 if union and len(own_words & other) / len(union) > USER_REPEAT_JACCARD:
                     issues.append("it repeats an earlier user question in different words")
                     break
+        if USER_ACKNOWLEDGEMENT.match(text) or ASSISTANT_PHRASES.search(text):
+            issues.append(
+                "the user sounded like the assistant; the user owns the project "
+                "and asks for help, never offers it"
+            )
+        source_lower = source_request.lower()
+        doubts = sorted(
+            {
+                match.group(0).lower()
+                for match in USER_DOUBT.finditer(text)
+                if match.group(0).lower() not in source_lower
+            }
+        )
+        if doubts:
+            issues.append(
+                "the user questioned or tried to change a fixed project fact "
+                f"({', '.join(doubts)}); ask how to carry it out instead"
+            )
+    if META_TALK.search(text) or PROMPT_ECHO.search(text):
+        issues.append(
+            "it talked about drafts, versions, or these instructions instead of "
+            "being the chat message itself"
+        )
+    if MARKDOWN_LIST.search(text):
+        issues.append("it used a list or bold text; write plain sentences")
+    if required_facts:
+        missing = missing_required_facts(text, required_facts)
+        if missing:
+            quoted = "; ".join(f'"{fact}"' for fact in missing)
+            issues.append(f"it must contain these exact phrases: {quoted}")
     if _FOREIGN_LETTER.search(text):
         issues.append("it contained non-English characters")
     if _EMOJI.search(text):
@@ -203,7 +338,9 @@ def turn_issues(
 
     tokens = words(text)
     own = ngrams(tokens)
-    copied = set(ngrams(tokens, COPY_NGRAM)) & set(ngrams(words(source_request), COPY_NGRAM))
+    exempt = tuple(required_facts) + tuple(copy_exempt)
+    copy_tokens = words(without_required_facts(text, exempt)) if exempt else tokens
+    copied = set(ngrams(copy_tokens, COPY_NGRAM)) & set(ngrams(words(source_request), COPY_NGRAM))
     if copied:
         example = " ".join(sorted(copied)[0])
         issues.append(f"it copied wording from the task text (e.g. '{example}')")
@@ -229,9 +366,18 @@ def history_issues(
     *,
     source_request: str,
     forbidden_terms: set[str] | None = None,
+    required_facts: tuple[str, ...] = (),
 ) -> list[str]:
-    """Run turn checks over a saved history; used by resume and the verifier."""
+    """Run turn checks over a saved history; used by resume and the verifier.
+
+    ``required_facts`` (history-dependent requests) must each appear in some
+    user turn of the history; a single turn need not contain all of them.
+    """
     issues: list[str] = []
+    if required_facts:
+        user_text = "\n".join(m["content"] for m in history if m.get("role") == "user")
+        for fact in missing_required_facts(user_text, required_facts):
+            issues.append(f"required fact missing from the user turns: {fact!r}")
     earlier: list[str] = []
     earlier_user: list[str] = []
     for index, message in enumerate(history):
@@ -243,6 +389,7 @@ def history_issues(
             forbidden_terms=forbidden_terms,
             role=message.get("role"),
             earlier_user_turns=earlier_user,
+            copy_exempt=required_facts,
         ):
             issues.append(f"message {index}: {issue}")
         if not _SENTENCE_END.search(content):

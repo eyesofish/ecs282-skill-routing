@@ -10,6 +10,9 @@ import unittest
 from scripts.data.history_quality import (
     clean_turn,
     history_issues,
+    missing_required_facts,
+    strip_meta_preamble,
+    strip_user_acknowledgement,
     target_only_terms,
     turn_issues,
 )
@@ -111,6 +114,91 @@ class TurnIssuesTest(unittest.TestCase):
         ]
         found = history_issues(history, source_request=TARGET)
         self.assertTrue(any("mid-sentence" in issue for issue in found))
+
+
+class V34RulesTest(unittest.TestCase):
+    """Failures copied from the v3.3 dev run (2026-11-18)."""
+
+    def test_meta_talk_and_prompt_echo_are_rejected(self) -> None:
+        for text in (
+            "Sure, here's a revised draft addressing your request: could you explain the parser?",
+            "Here is my revised version of the question about the parser?",
+            "What this message should do: Ask the assistant to explain sorting. Length: about 68 words?",
+        ):
+            self.assertTrue(
+                any("drafts, versions" in issue for issue in issues(text, role="user")), text
+            )
+
+    def test_legitimate_version_words_pass(self) -> None:
+        text = (
+            "We first update the project to the new version of the framework and "
+            "then check the revised plan against the schedule."
+        )
+        self.assertFalse(any("drafts, versions" in issue for issue in issues(text)))
+
+    def test_meta_preamble_is_stripped(self) -> None:
+        self.assertEqual(
+            strip_meta_preamble(
+                "Sure, here's a revised draft addressing your request:\n\nCould you explain X?"
+            ),
+            "Could you explain X?",
+        )
+        self.assertEqual(strip_meta_preamble("Could you explain X?"), "Could you explain X?")
+
+    def test_user_acknowledgement_is_stripped_and_assistant_voice_rejected(self) -> None:
+        self.assertEqual(
+            strip_user_acknowledgement("Sure, could you explain the density table?"),
+            "Could you explain the density table?",
+        )
+        self.assertTrue(
+            any("sounded like the assistant" in issue
+                for issue in issues("Sure, could you explain it?", role="user"))
+        )
+        helper = (
+            "I'd love to help. These papers seem important and anonymizing them matters. "
+            "How can I assist you with that?"
+        )
+        self.assertTrue(
+            any("sounded like the assistant" in issue for issue in issues(helper, role="user"))
+        )
+        self.assertFalse(
+            any("sounded like the assistant" in issue
+                for issue in issues("Could you explain how the density table is used?", role="user"))
+        )
+
+    def test_user_doubting_a_fact_is_rejected_unless_the_request_says_it(self) -> None:
+        doubt = "Could we skip the largest component step to save time?"
+        self.assertTrue(
+            any("fixed project fact" in issue for issue in issues(doubt, role="user"))
+        )
+        allowed = issues(doubt, role="user", source_request="Skip broken files. " + TARGET)
+        self.assertFalse(any("fixed project fact" in issue for issue in allowed))
+
+    def test_lists_are_rejected(self) -> None:
+        text = "Here are the steps:\n1. Parse the file.\n2. Compute the mass."
+        self.assertTrue(any("list or bold" in issue for issue in issues(text)))
+
+    def test_required_facts_must_appear_and_are_exempt_from_copy_check(self) -> None:
+        required = ("`/root/answer.json`", "find the largest connected component, and compute the mass from the material density table")
+        self.assertEqual(
+            missing_required_facts("Write it to /root/answer.json please.", required[:1]), []
+        )
+        missing = issues("Could you explain the parser?", role="user", required_facts=required)
+        self.assertTrue(any("exact phrases" in issue for issue in missing))
+        quoted = (
+            "I need to find the largest connected component, and compute the mass from the "
+            "material density table, then write `/root/answer.json`. How should I start?"
+        )
+        found = issues(quoted, role="user", required_facts=required)
+        self.assertFalse(any("copied wording" in issue or "exact phrases" in issue for issue in found), found)
+
+    def test_history_must_contain_required_facts_in_user_turns(self) -> None:
+        history = [
+            {"role": "user", "content": "How do I read the scan file?"},
+            {"role": "assistant", "content": "Write the result to /root/answer.json at the end."},
+        ]
+        found = history_issues(history, source_request=TARGET, required_facts=("/root/answer.json",))
+        self.assertTrue(any("required fact missing" in issue for issue in found))
 
 
 if __name__ == "__main__":

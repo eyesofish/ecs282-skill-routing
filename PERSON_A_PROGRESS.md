@@ -220,7 +220,7 @@ split_manifest.json
 - [x] Implement per-turn cleaning, quality checks, and rewrite-with-feedback.
 - [~] Run the v3 two-task Kaggle smoke test and pass manual review of all 12 histories (v3.1 and v3.3 ran and failed manual review; v3.2 run stopped early; v3.4 + model comparison next).
 - [x] Run a dev pilot and record runtime and memory (15-dev-task run on two T4s: 90 histories, 3.55 GPU-h, 6.5 GB peak; provisional data published).
-- [ ] Fix v3.4 issues, compare generator models, and freeze the config.
+- [~] Fix v3.4 issues, compare generator models, and freeze the config (v3.4 fixes implemented and unit-tested 2026-11-20; Kaggle dev15 run, model comparison, and freeze still open).
 - [ ] Generate target lengths of 500, 2,000, and 4,000 tokens for the 60 test tasks.
 - [ ] Save generated histories as fixed artifacts for repeated experiments.
 - [x] Implement separate metadata recording for target/actual length, model, prompt, and seed.
@@ -253,7 +253,7 @@ count as done only after they pass on the real formal artifact.
 
 - [x] Select held-out source tasks without changing their gold labels (fixed policy: test tasks with requests of at most 180 words, SHA-256 order, first 20).
 - [x] Replace required details with references such as "do the same" (`data/stage2/history_dependent_requests.jsonl`; removed details copied exactly from the original).
-- [ ] Ensure every nonempty history contains the required missing information (needs a generator option; planned with v3.4).
+- [~] Ensure every nonempty history contains the required missing information (v3.4 generator option `--dependent-requests`: removed details placed word for word in the earliest user turns and checked; no GPU run yet).
 - [ ] Preserve No History as an intentionally underspecified diagnostic case.
 - [x] Manually review all 20 dependent requests (assisted review 2026-11-18: 10 accepted, 10 revised; sheet: `docs/reviews/history_dependent_requests_review.md`).
 - [x] Keep this diagnostic subset separate from the 420 main cases.
@@ -353,3 +353,4 @@ When completing work:
 | 2026-11-19 | Fixed issue #2 handoff problems: Stage 1 and Stage 2 base verifiers rebuild cases/gold from the source and require an exact match plus the `case_id` rule (catches swapped `case_id`s, gold copied from another task, missing tasks); evaluator validates against the v1 schemas, enforces the `case_id` rule, rejects mixed run configurations under both policies, reports malformed inputs without crashing, keeps NDCG finite and the report strict JSON; gold schema requires nonempty `relevance` | `tests/test_handoff_regressions.py` (13 tests: 11 failed before, all pass after); handoff check passes |
 | 2026-11-19 | Issue #2 accepted by teammate re-test; Stage 1 merged to `main` (#8) and `main` merged back into `sijia/dataset`. Step 9 integration marked passed. Fixed the ranking length at exactly 20 IDs (proposal 3.3) in the prediction schema, contract example, smoke predictions, README, and evaluator docs | Full test suite and handoff check pass |
 | 2026-11-20 | PR #9 merged into `main` (Stage 2 data, history generation v3.3, provisional dev cases, dependent requests, analysis script, 20-ID rule); `main` fast-forwarded into `sijia/dataset` | Handoff check passes on the merged tree |
+| 2026-11-20 | History generation v3.4 (local): style-report script and v3.3 baseline; turn prompt and skeleton rewritten (user owns the project, notes are fixed facts); new checks for meta-talk, prompt echo, lists/bold, acknowledgement openings, assistant-voice user turns, and user doubts about task facts; preamble/acknowledgement stripping; required-facts support and `--dependent-requests` (Related only, pending team confirmation); dev15 notebook switched to v3.4 with a v3.3 comparison table | 108 tests and handoff check pass; dry runs plan 90 dev histories and 60 dependent histories (80 cases). No GPU run yet |

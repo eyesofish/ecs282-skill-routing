@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "config_id": "history-generation-v3.3",
+  "config_id": "history-generation-v3.4",
   "scope": "60 test tasks from data/splits/dev_test_split.json; prompts and parameters are tuned only on the 15 dev tasks",
   "proposal_requirements": {
     "history_types": [
@@ -63,6 +63,14 @@
       "user",
       "assistant"
     ],
-    "reuse_policy": "Generate once, validate, save, and reuse the same fixed histories for every retrieval strategy and method."
+    "reuse_policy": "Generate once, validate, save, and reuse the same fixed histories for every retrieval strategy and method.",
+    "dependent_histories": {
+      "requests": "data/stage2/history_dependent_requests.jsonl",
+      "history_types": [
+        "related"
+      ],
+      "status": "proposed condition matrix (No History + Related 500/2,000/4,000); awaiting team confirmation",
+      "placement": "removed details are spread over the earliest user turns, at most 3 details and 30 words per turn, matched ignoring case, quotes, and backticks"
+    }
   }
 }
