@@ -145,13 +145,13 @@ Do not apply that example mapping to A's already canonical fields.
 ## 6. Run tests and the recorded Python experiment
 
 Model-free tests require installed NumPy. Without the opt-in model variables,
-25 tests pass and the 7 real-model tests skip explicitly:
+31 tests pass and the 7 real-model tests skip explicitly:
 
 ```sh
 .venv/bin/python -B -m scripts.project_python -m unittest discover -s tests -v
 ```
 
-To run all 32 tests with actual E5, then Stage 1 and the dev comparison:
+To run all 38 tests with actual E5, then Stage 1 and the dev comparison:
 
 ```sh
 export SKILL_E5_MODEL_DIR="$PWD/.models/multilingual-e5-base"
@@ -192,3 +192,14 @@ next required command after an isolated custom benchmark.
 After a new experiment, record its actual versions, inputs and output location
 before replacing evidence. Do not edit old metric values manually or treat the
 [historical small-fixture report](retrieval-validation.md) as full-data results.
+
+## Follow-up controlled experiments (#6 / #7)
+
+The original full report remains a historical baseline. The
+[RRF regression report](issue6-rrf-comparison.md) freezes the same E5 top100
+and original A scorer to isolate zero-score lexical padding. The
+[Elasticsearch report](issue7-elasticsearch-comparison.md) reuses that exact
+control file while replacing only the lexical engine with its documented
+configuration. It includes index/start/stop commands, all four metrics and
+per-case rank/term evidence. Elasticsearch is not a new production API method
+and is not required to run the ordinary BM25/E5/RRF module.

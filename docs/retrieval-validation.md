@@ -140,7 +140,7 @@ export SKILL_E5_REVISION=d128750597153bb5987e10b1c3493a34e5a4502a
 Repeat the last command sequentially with `bm25` and `e5` and distinct output
 files. Without the two `SKILL_E5_*` variables, the 7 real-model tests skip
 explicitly. The historical baseline had 19 model-free tests; the current suite
-has 25 model-free tests plus those 7 integration tests (32 total).
+now has 31 model-free tests plus those 7 integration tests (38 total after #6/#7).
 
 At this historical baseline those checks were pending. The later
 [full-corpus report](person-b-full-results.md) records the completed data,

@@ -64,6 +64,10 @@ ecs282-skill-routing/
 | `scripts.run_dev_experiments` | 15 条 dev 的三种检索、A 评分及预热延迟基准 |
 | `scripts.benchmark` | 对调用者提供的查询数组运行通用延迟基准 |
 | `scripts.summarize_results` | 从已有本地验证产物提取精简报告；它不重新检索，也不重新评分 |
+| `scripts.compare_rrf` | 冻结 E5 排名，并用原始基线代码对照 RRF 零分修复 |
+| `scripts.local_elasticsearch` | 安装、启动、停止项目内的回环地址 ES 实验节点 |
+| `scripts.compare_elasticsearch` | 复用冻结 E5，比较 Python/ES 关键词与对应融合 |
+| `scripts.report_rrf_comparison`、`scripts.report_elasticsearch_comparison` | 整理 #6/#7 的实测精简报告和逐题分析 |
 
 ## 3. 本地资源放在哪里
 
@@ -78,6 +82,8 @@ ecs282-skill-routing/
 | `.cache/full-e5/` | 全量向量矩阵和身份 manifest |
 | `.cache/stage1-bm25/` | Stage 1 完整预测、查询审计和评分输出 |
 | `.cache/full-dev/` | dev 完整预测、审计、逐次延迟样本和评分输出 |
+| `.cache/issue6/`、`.cache/issue7/` | #6/#7 冻结控制组、完整预测和详细解释 |
+| `.cache/elasticsearch/` | #7 专用 ES 发行包、JDK、索引、配置和日志；不参与普通检索依赖 |
 
 `reports/person_b/` 保存精简证据，便于 Git 审查；`.cache/` 保存运行所需的大文件和详细输出。
 前者不能替代后者，也不能据精简报告“恢复”出完整向量缓存。
@@ -93,6 +99,8 @@ ecs282-skill-routing/
 | [历史小样例报告](retrieval-validation.md) | 早期接通模型时检查了什么 | 历史记录，不作为正式全库结果 |
 | [固定实验配置](../experiments/person_b_v2.json) | 本次测量使用了哪些版本和参数 | 复现参数记录 |
 | [精简报告目录](../reports/person_b/) | 查看完整性、缓存、各方法指标的 JSON 证据 | 机器可读证据 |
+| [RRF 修复对照](issue6-rrf-comparison.md) | 零分项为什么不能参与融合、15 题是否改变 | #6 验收证据 |
+| [ES 关键词对照](issue7-elasticsearch-comparison.md) | 更换关键词实现后哪些题前进/退后 | #7 独立实验，不替换正式 BM25 |
 
 阅读顺序：先看本导航；需要运行时看运行指南，需要接入时看交接说明，
 需要核对规则时看合同，需要引用数字时看全库结果和对应 JSON。
@@ -110,8 +118,10 @@ A 候选库重建与校验 → 全量 E5 缓存 → 测试 → Stage 1 → dev �
   --method rrf --query 'Calculate mass from a mesh and material density'
 ```
 
-实际已完成：79,141 条候选及全量 E5 缓存校验、32 项测试、Stage 1 5/5，
+实际已完成：79,141 条候选及全量 E5 缓存校验、原交付 32 项测试、Stage 1 5/5，
 以及 dev 的 bm25/e5/rrf 各 15/15 的 Python 检索和 A 评分闭环。
+跟进 #6/#7 后当前为 38 项测试；RRF 修复的 15 题对照无变化，ES 固定配置的
+四组对照均为 15/15 完整，实际指标及逐题变化见对应报告。
 结果仅对应 **dev + Query Only**，不代表完整历史实验或 test 集效果。
 
 在交接说明所固定的 A/C 版本中，剩余外部工作为：

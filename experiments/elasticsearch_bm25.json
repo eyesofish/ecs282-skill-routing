@@ -1,0 +1,27 @@
+{
+  "elasticsearch_version": "8.17.10",
+  "platform": "darwin-aarch64",
+  "url": "http://127.0.0.1:19200",
+  "index": "skill-routing-dev-bm25-v1",
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0,
+    "refresh_interval": "-1",
+    "similarity": {"project_bm25": {"type": "BM25", "k1": 1.5, "b": 0.75, "discount_overlaps": true}}
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "properties": {
+      "skill_id": {"type": "keyword", "index": false, "doc_values": false},
+      "row": {"type": "integer", "index": false},
+      "name": {"type": "text", "analyzer": "standard", "similarity": "project_bm25"},
+      "description": {"type": "text", "analyzer": "standard", "similarity": "project_bm25"}
+    }
+  },
+  "query": {"type": "most_fields", "fields": ["name^1.0", "description^1.0"], "operator": "or"},
+  "analyzer": {"name": "standard", "stopwords": "_none_", "max_token_length": 255},
+  "depth": 100,
+  "sort": [{"_score": "desc"}, {"row": "asc"}],
+  "rrf": {"k": 60, "lexical_positive_scores_only": true, "dense_depth": 100},
+  "note": "Experimental lexical replacement only; C's production bm25 API stays unchanged. Name/description have equal weights and native per-field BM25 statistics."
+}

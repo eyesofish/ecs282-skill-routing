@@ -182,7 +182,8 @@ Actual full-data results and passed checks are recorded in
 ## Completed validation and local commits
 
 32 tests passed without skips: 25 unit/interface/cache tests and 7 actual E5
-tests. The complete 79,141 x 768 matrix passed finite/normalization checks and
+tests at the original delivery. After issues #6/#7, 38 tests pass without skips
+(31 model-free, 7 actual E5). The complete 79,141 x 768 matrix passed finite/normalization checks and
 five-row re-encoding alignment QA; fresh-process load and build-command reuse
 were verified with passage encoding disabled. Stage1 BM25 completed 5/5 cases;
 dev bm25/e5/rrf each completed 15/15 using A's scorer. The standalone Python
@@ -203,3 +204,19 @@ Local implementation history:
 
 No model, dependency, raw candidate/case/gold file, vector matrix, key or
 temporary prediction is committed. `.specify/` and `.agents/` were left intact.
+
+## Follow-up issue results
+
+[Issue #6](issue6-rrf-comparison.md) is fixed: only positive BM25 matches get
+lexical RRF credit. Standalone BM25, query preparation, the E5 cache and C's
+Python call shape stay unchanged. The controlled 15-dev comparison reproduces
+all baseline metrics and has no changed ranking because all lexical top100
+entries are positive on those cases. Implementation commit: `32b1769`.
+
+[Issue #7](issue7-elasticsearch-comparison.md) is an isolated Elasticsearch
+8.17.10 experiment with name/description weights 1:1, standard analyzer,
+k1=1.5/b=0.75 and the same frozen E5 list. Every configuration completed 15/15;
+this ES configuration performs worse overall, with a few per-case gains.
+It does not replace the production `bm25` implementation or add a formal
+Go/Python adapter. Selected request quotations and matching evidence belong
+to the analysis report; the full raw dataset and rankings remain ignored.
