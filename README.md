@@ -89,7 +89,8 @@ candidates = load_candidates("data/processed/candidates.jsonl")  # list of 79,14
 
 For each query string, return a **ranked list of `skill_id`s, best first**:
 
-- at least the **top 20** (evaluation uses ranks 1–20);
+- exactly the **top 20** (proposal 3.3: "We will retain the top 20 results";
+  evaluation uses ranks 1–20);
 - original IDs only, **no duplicates**;
 - search the **whole** library of 79,141 skills for every method (BM25, E5,
   RRF);
@@ -166,7 +167,7 @@ in the input file (`contracts/v1/prediction.schema.json`):
 | `strategy` | `query_only`, `fixed_window`, `query_rewriting` |
 | `method` | `bm25`, `e5`, `rrf` |
 | `status` | `success`, or `error` if the run failed for this case |
-| `ranked_skill_ids` | Person B's ranking, top 20, best first, no duplicates |
+| `ranked_skill_ids` | Person B's ranking: **exactly 20** IDs, best first, no duplicates (`[]` for `error`). Any other length is scored as invalid |
 | `run_id` | Any name, but the same for every line in the file |
 
 If a case fails, still write a line, so the evaluator can count the failure

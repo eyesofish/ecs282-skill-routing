@@ -45,9 +45,11 @@ Each JSONL line must match `contracts/v1/prediction.schema.json`:
   "strategy": "query_only",
   "method": "bm25",
   "status": "success",
-  "ranked_skill_ids": ["skill/a", "skill/b"]
+  "ranked_skill_ids": ["skill/a", "skill/b", "...", "skill/t"]
 }
 ```
+
+A successful record lists exactly 20 skill IDs, best first.
 
 An error record must have an empty ranking and a nonempty error message:
 
@@ -81,7 +83,8 @@ Before scoring, the evaluator checks:
   prediction against the wrong answers; such a case file is rejected;
 - every expected `case_id` appears exactly once;
 - no unexpected cases are present;
-- successful rankings are nonempty;
+- successful rankings hold exactly 20 unique IDs (proposal 3.3 keeps the
+  top 20 results; no metric looks beyond rank 20);
 - returned IDs exist in the candidate pool;
 - returned IDs are unique and ordered;
 - error records contain explicit messages;

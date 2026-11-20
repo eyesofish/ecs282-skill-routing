@@ -5,7 +5,7 @@
 **Working branch:** `sijia/dataset`
 
 **Last updated:** 2026-11-18
-**Overall status:** Stage 1 A-side complete; Step 9 awaits B/C; Stage 2 Step 10 complete; v3.3 generated all 15 dev tasks as provisional data for Person C (automated checks pass, manual review not accepted); 20 dependent requests and analysis script done; v3.4 + model comparison + formal test generation at the end
+**Overall status:** Stage 1 complete (C-to-A integration passed 2026-11-19); Stage 2 Step 10 complete; v3.3 generated all 15 dev tasks as provisional data for Person C (automated checks pass, manual review not accepted); 20 dependent requests and analysis script done; v3.4 + model comparison + formal test generation at the end
 
 This document tracks Person A's implementation for the ECS 282 Skill Routing
 project. Update the checkboxes and implementation log whenever work is completed
@@ -45,7 +45,7 @@ Person A does not own:
 | Initial dev cases | Complete | Five verified no-history cases reserved for dev |
 | Gold labels | Complete | Five Hard-pool-filtered records stored separately |
 | Evaluator | Complete | Four metrics, strict completeness checks, and smoke run |
-| Team integration | Blocked | Person A boundary passes; awaiting B's BM25 and C's runner |
+| Team integration | Passed | 2026-11-19: C's runner sent 20-ID predictions for the 5 Stage 1 cases and A's evaluator scored them (issue #2 acceptance); Stage 1 merged to `main` |
 | Full task split | Complete | Deterministic 15 dev / 60 test with zero overlap |
 | History generation | In progress | v3.3 produced 105 provisional dev cases (`data/stage2/provisional/`); final generator and the 420 test cases come at the end |
 | Final analysis | In progress | Analysis script ready (`src/analysis/analyze_runs.py`); real numbers wait for the experiment runs |
@@ -184,12 +184,12 @@ Person A local readiness:
 
 Real team integration (requires teammates' code):
 
-- [!] Person C reads the no-history development cases (awaiting C's runner).
-- [!] Person C sends `current_request` to Person B's BM25 implementation (awaiting B/C integration).
-- [!] Person B returns ordered, unique, valid skill IDs (awaiting B's BM25 module).
-- [!] Person C saves actual BM25 prediction records keyed by `case_id` (awaiting C's runner).
-- [!] Person A's evaluator validates and scores the actual BM25 file (awaiting predictions).
-- [!] The real Query Only + BM25 pipeline runs without manual format conversion.
+- [x] Person C reads the no-history development cases.
+- [~] Person C sends `current_request` to Person B's BM25 implementation (C-to-A flow confirmed; confirm with B that the rankings came from the real BM25 module).
+- [x] Rankings are ordered, unique, valid skill IDs, 20 per case.
+- [x] Person C saves prediction records keyed by `case_id`.
+- [x] Person A's evaluator validates and scores the file (teammate re-test of `4066ef7`, 2026-11-19).
+- [x] The pipeline runs without manual format conversion.
 
 Stage 1 is complete when the pipeline produces a validated metric report. The
 correct skill is not required to rank first during this connectivity test.
@@ -285,7 +285,7 @@ count as done only after they pass on the real formal artifact.
 - [~] Qwen2.5-3B-Instruct generation design is fixed; the current local environment still needs model dependencies/compute for the formal run.
 - [!] Complete condition matrix for the 20 history-dependent requests.
 - [!] Final policy for failed or missing predictions.
-- [!] Length of `ranked_skill_ids`: README says "at least top 20" to B and "top 20" to C; v1 and the evaluator accept any nonempty unique list and score only ranks 1-20. Agree on one rule with B/C.
+- [x] Length of `ranked_skill_ids`: exactly 20 per successful prediction (proposal 3.3 "retain the top 20 results"); enforced by the v1 prediction schema and therefore by the evaluator.
 - [!] Storage/distribution policy for large raw and processed artifacts.
 - [!] Final naming conventions for IDs, files, and schema versions.
 
@@ -351,3 +351,4 @@ When completing work:
 | 2026-11-18 | Reviewed all 20 dependent requests (assisted, at Person A's request): 10 accepted, 10 revised to remove wording that still revealed the task type; leaking words added to `blocked_terms` | `verify_history_dependent_requests --require-reviewed` passes |
 | 2026-11-18 | Added `src/analysis/analyze_runs.py` and `docs/analysis.md`: summary tables, each condition vs. No History, Related vs. Unrelated, strategy vs. strategy, single/multi-label split, failure counts, per-case CSV; paired by task with seeded bootstrap intervals | 12 unit tests; end-to-end run on the 105 provisional dev cases with synthetic predictions (not committed) |
 | 2026-11-19 | Fixed issue #2 handoff problems: Stage 1 and Stage 2 base verifiers rebuild cases/gold from the source and require an exact match plus the `case_id` rule (catches swapped `case_id`s, gold copied from another task, missing tasks); evaluator validates against the v1 schemas, enforces the `case_id` rule, rejects mixed run configurations under both policies, reports malformed inputs without crashing, keeps NDCG finite and the report strict JSON; gold schema requires nonempty `relevance` | `tests/test_handoff_regressions.py` (13 tests: 11 failed before, all pass after); handoff check passes |
+| 2026-11-19 | Issue #2 accepted by teammate re-test; Stage 1 merged to `main` (#8) and `main` merged back into `sijia/dataset`. Step 9 integration marked passed. Fixed the ranking length at exactly 20 IDs (proposal 3.3) in the prediction schema, contract example, smoke predictions, README, and evaluator docs | Full test suite and handoff check pass |

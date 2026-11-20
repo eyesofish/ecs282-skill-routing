@@ -165,11 +165,16 @@ def gold_record(task_id: str, core: list, relevance: dict) -> dict:
             "core_gt_ids": core, "relevance": relevance}
 
 
+FILLERS = [f"filler-{index:02d}" for index in range(20)]
+
+
 def prediction(case_id: str, ranked: list[str], **extra) -> dict:
+    """A successful prediction, padded to the required 20 IDs."""
+    padded = ranked + [skill for skill in FILLERS if skill not in ranked][: 20 - len(ranked)]
     return {
         "schema_version": "1.0", "run_id": "run", "case_id": case_id,
         "strategy": "query_only", "method": "bm25", "status": "success",
-        "ranked_skill_ids": ranked, **extra,
+        "ranked_skill_ids": padded, **extra,
     }
 
 
@@ -182,7 +187,7 @@ class EvaluatorEntryRegressionTest(unittest.TestCase):
             "task-a": gold_record("task-a", ["skill-a"], {"skill-a": 3}),
             "task-b": gold_record("task-b", ["skill-b"], {"skill-b": 3}),
         }
-        self.pool = {"skill-a", "skill-b", "other"}
+        self.pool = {"skill-a", "skill-b", "other", *FILLERS}
 
     def perfect(self) -> list[dict]:
         return [prediction("task-a__no-history__v1", ["skill-a"]),
