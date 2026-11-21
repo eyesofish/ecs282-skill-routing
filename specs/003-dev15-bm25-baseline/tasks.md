@@ -57,7 +57,7 @@
 
 ## 阶段 6　交付与全量验收
 
-- [ ] T015 按 `specs/003-dev15-bm25-baseline/quickstart.md` 从干净检出复验命令，按实测同步指南，并在 `specs/003-dev15-bm25-baseline/validation.md` 记录代码版本、命令、UT 结果、两次全量运行的证据位置及实际核验结果。
+- [X] T015 按 `specs/003-dev15-bm25-baseline/quickstart.md` 从干净检出复验命令，按实测同步指南，并在 [validation.md](validation.md) 记录代码版本、命令、UT 结果、两次全量运行的证据位置及实际核验结果。
   - **UT** 在 `tests/test_dev15_bm25.py` 新增复跑 UT，运行 `python -m unittest -v tests.test_dev15_bm25.ReproductionTests`。用同一份小夹具、两个临时目录和模拟后端走公开命令入口两次；断言题号、有序 ID 和指标相同，运行 ID 不同，首轮文件字节未被改写。第三次指定已用目录必须失败。
   - **集成验收** Windows 和 Linux（含 WSL）运行 `go test ./... -count=1`、`python -m unittest -v tests.test_bm25_bridge`、`python -m unittest discover -s tests -p 'test_dev15_bm25*.py' -v`。在跑 Go 桥集成用例的环境中令 `BM25_TEST_PYTHON` 指向实际解释器，核对用例确实执行。将实测命令写入 `quickstart.md`，确认指南中的发现命令同时执行主测试文件和 B 直调测试文件。
   - **真实数据验收** 用文档命令在两个新目录执行，至少一次来自另一份干净检出。使用相同依赖、真实 B 接口及 79,141 条固定候选。逐轮检查 15/15、300/300、差异 0、A 四项有限指标和退出码 0；跨轮比较每题有序 ID 及四项值。记录实际失败或阻塞的环节，真实验收通过后再勾选本项。

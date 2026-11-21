@@ -1,6 +1,6 @@
 # 复现 15 题 Query Only BM25 基线
 
-从集成仓库运行 `scripts/integration/run_dev15_bm25.py`。命令用 C 生成预测，独立调用 B 对照全部 300 个名次，再把 C 的预测交给 A 严格评分。
+从集成仓库运行 `scripts/integration/run_dev15_bm25.py`。命令用 C 生成预测，独立调用 B 对照全部 300 个名次，再把 C 的预测交给 A 严格评分。已验证的依赖版本、两轮原始输出和对照结果见[验收记录](validation.md)。
 
 ## 一次性准备
 

@@ -1,6 +1,6 @@
 # Dev15 BM25 命令合同
 
-这是计划实现的团队入口。以下路径相对集成仓库根目录。
+从集成仓库根目录执行以下命令。首次运行所需的依赖和资产见[复现指南](../quickstart.md)。
 
 ```sh
 python scripts/integration/run_dev15_bm25.py --retrieval-repo ../bm25-retrieval --model-dir ../bm25-assets/model --candidates ../bm25-assets/candidates.jsonl --output-dir ../bm25-runs/first
