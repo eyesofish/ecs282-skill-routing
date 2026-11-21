@@ -3,6 +3,7 @@ import json
 import math
 import tempfile
 import unittest
+from functools import cached_property
 from pathlib import Path
 from unittest.mock import patch
 
@@ -67,7 +68,13 @@ class RetrievalTests(unittest.TestCase):
         self.cache = Path(self.tmp.name)
         build_cache(self.records, self.encoder, self.cache)
         self.bm25 = BM25(self.records, self.policy)
-        self.dense = Dense(self.records, self.policy, self.encoder, self.cache)
+
+    @cached_property
+    def dense(self):
+        # Open the mapping only for retrieval tests; cache tests need to replace the file.
+        dense = Dense(self.records, self.policy, self.encoder, self.cache)
+        self.addCleanup(delattr, dense, "vectors")
+        return dense
 
     def test_mapping_and_typed_ids(self):
         rows = [{"id": 1, "title": "a", "body": "b"},
@@ -148,6 +155,7 @@ class RetrievalTests(unittest.TestCase):
                    for i in range(130)]
         build_cache(records, self.encoder, self.cache, force=True)
         dense = Dense(records, self.policy, self.encoder, self.cache)
+        self.addCleanup(delattr, dense, "vectors")
         hybrid = Hybrid(BM25(records, self.policy), dense)
         self.assertEqual(len(hybrid.retrieve("email")), 20)
         hits = hybrid.retrieve("email", 200)

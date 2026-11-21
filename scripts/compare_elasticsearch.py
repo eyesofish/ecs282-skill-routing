@@ -8,7 +8,8 @@ from pathlib import Path
 from skill_retrieval import Hybrid, QueryPolicy, load_records
 from skill_retrieval.core import terms
 from skill_retrieval.dense import file_hash, fingerprint, local_tokenizer
-from scripts.compare_rrf import A, CONTROLS, FrozenRetriever, ROOT, prediction, score, verify_snapshot
+from scripts.compare_rrf import A, CONTROLS, FrozenRetriever, ROOT, prediction, read_controls, score, verify_snapshot
+from scripts.local_elasticsearch import CLUSTER_NAME
 
 OUTPUT = ROOT / ".cache/issue7"
 CONFIG_PATH = ROOT / "experiments/elasticsearch_bm25.json"
@@ -50,6 +51,11 @@ class Elastic:
                 for rank, hit in enumerate(result["hits"]["hits"], 1)]
 
 
+def refresh_and_count(es):
+    es.request("POST", "/" + es.index + "/_refresh")
+    return es.request("GET", "/" + es.index + "/_count")["count"]
+
+
 def ensure_index(es, config, records, controls):
     meta = {"candidate_sha256": controls["identity"]["candidate_sha256"],
             "record_count": len(records), "config_sha256": file_hash(CONFIG_PATH)}
@@ -59,26 +65,36 @@ def ensure_index(es, config, records, controls):
         if error.code != 404:
             raise
         existing = None
-    if existing:
+    if existing is not None:
         if existing[es.index]["mappings"].get("_meta") != meta:
             raise ValueError("existing ES index has different identity; use another index name")
+        count = refresh_and_count(es)
+        if count == len(records):
+            return meta
+        if count > len(records):
+            raise ValueError("ES candidate count mismatch: " + str(count))
     else:
         mappings = dict(config["mappings"], _meta=meta)
         es.request("PUT", "/" + es.index, {"settings": config["settings"], "mappings": mappings})
-        for start in range(0, len(records), 500):
-            lines = []
-            for row in range(start, min(start + 500, len(records))):
-                record = records[row]
-                lines.extend([json.dumps({"index": {"_index": es.index, "_id": str(row)}}),
-                              json.dumps({"skill_id": record["skill_id"], "row": row,
-                                          "name": record["name"], "description": record["description"]}, ensure_ascii=False)])
-            result = es.request("POST", "/_bulk", ndjson="\n".join(lines) + "\n")
-            if result["errors"]:
-                raise RuntimeError("Elasticsearch bulk indexing failed")
-            print("indexed", min(start + 500, len(records)), flush=True)
-    es.request("POST", "/" + es.index + "/_refresh")
-    count = es.request("GET", "/" + es.index + "/_count")["count"]
-    if count != len(records) or count != 79141:
+    # Create missing rows only. Re-indexing existing documents can change Lucene term statistics.
+    for start in range(0, len(records), 500):
+        lines = []
+        for row in range(start, min(start + 500, len(records))):
+            record = records[row]
+            lines.extend([json.dumps({"create": {"_index": es.index, "_id": str(row)}}),
+                          json.dumps({"skill_id": record["skill_id"], "row": row,
+                                      "name": record["name"], "description": record["description"]}, ensure_ascii=False)])
+        result = es.request("POST", "/_bulk", ndjson="\n".join(lines) + "\n")
+        if result["errors"]:
+            for item in result["items"]:
+                outcome = item["create"]
+                if outcome["status"] == 409 and outcome.get("error", {}).get("type") == "version_conflict_engine_exception":
+                    continue  # This deterministic row was committed before the interruption.
+                if outcome["status"] != 201:
+                    raise RuntimeError("Elasticsearch bulk indexing failed: " + str(outcome))
+        print("indexed", min(start + 500, len(records)), flush=True)
+    count = refresh_and_count(es)
+    if count != len(records):
         raise ValueError("ES candidate count mismatch: " + str(count))
     return meta
 
@@ -94,17 +110,21 @@ def direction(before, after):
 
 
 def main():
+    config = json.loads(CONFIG_PATH.read_text())
+    es = Elastic(config)
+    server = es.request("GET", "/")
+    if (server.get("version", {}).get("number") != config["elasticsearch_version"]
+            or server.get("cluster_name") != CLUSTER_NAME):
+        raise ValueError("unexpected Elasticsearch version or cluster name on " + config["url"])
     OUTPUT.mkdir(parents=True, exist_ok=True)
     verify_snapshot()
-    config = json.loads(CONFIG_PATH.read_text())
-    controls = json.loads(CONTROLS.read_text())
+    controls = read_controls(CONTROLS)
     data_path = ROOT / ".cache/dataset/candidates.jsonl"
     assert file_hash(data_path) == controls["identity"]["candidate_sha256"]
     records = load_records(data_path)
+    if len(records) != 79141:
+        raise ValueError("expected 79,141 candidate records")
     policy = QueryPolicy(local_tokenizer(ROOT / ".models/multilingual-e5-base"))
-    es = Elastic(config)
-    server = es.request("GET", "/")
-    assert server["version"]["number"] == config["elasticsearch_version"]
     index_meta = ensure_index(es, config, records, controls)
     predictions = {name: [] for name in ("python-bm25", "elasticsearch-bm25", "python-rrf", "elasticsearch-rrf")}
     rankings, es_rankings = {}, []
@@ -204,7 +224,7 @@ def main():
                "index_store_bytes": stats["_all"]["primaries"]["store"]["size_in_bytes"],
                "results": {name: {key: value[key] for key in ("complete", "counts", "aggregate")} for name, value in results.items()},
                "per_case": per_case, "selected_analyses": analyses}
-    (OUTPUT / "summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n")
+    (OUTPUT / "summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(json.dumps({"results": summary["results"], "selected_cases": [r["case_id"] for r in analyses]}, indent=2))
 
 

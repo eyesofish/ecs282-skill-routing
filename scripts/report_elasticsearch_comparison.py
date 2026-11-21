@@ -1,4 +1,6 @@
 """Build concise issue #7 evidence from measured results, not new retrieval."""
+import argparse
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -6,6 +8,64 @@ from pathlib import Path
 from scripts.report_rrf_comparison import metrics_row, rank_text
 
 ROOT = Path(__file__).resolve().parents[1]
+DEV_CASES = 15
+RESTART_FLAG = "all_15_top100_rankings_and_scores_identical"
+BASELINE_FLAG = "all_top20_identical_to_recorded_baseline"
+
+
+def verification_status(record, flag):
+    if not isinstance(record, dict):
+        return "未核验（无本次核验记录）"
+    cases = record.get("cases")
+    coverage = f"已比较 {cases}/{DEV_CASES} 题" if type(cases) is int else "记录未注明有效题数"
+    if record.get(flag) is False:
+        return f"不一致（{coverage}）"
+    if record.get(flag) is True and type(cases) is int and cases == DEV_CASES:
+        return f"通过（{coverage}）"
+    return f"未核验（{coverage}）"
+
+
+def compare_restart_rankings(before_path, after_path, case_ids):
+    if before_path.samefile(after_path):
+        raise ValueError("save a separate copy of es-rankings.json before restarting")
+    if len(case_ids) != DEV_CASES:
+        raise ValueError("expected 15 distinct dev case IDs")
+
+    def top100(data):
+        rankings = {}
+        for case in json.loads(data):
+            case_id = case["case_id"]
+            if case_id not in case_ids or case_id in rankings:
+                raise ValueError(f"unexpected or duplicate ES case ID: {case_id}")
+            rankings[case_id] = [(hit["rank"], hit["skill_id"], hit["score"]) for hit in case["hits"]]
+        return rankings
+
+    after_bytes = after_path.read_bytes()
+    before, after = top100(before_path.read_bytes()), top100(after_bytes)
+    common = before.keys() & after.keys()
+    complete = sum(len(before[case]) == len(after[case]) == 100 for case in common)
+    matches = all(before[case] == after[case] for case in common)
+    # A partial comparison can demonstrate a mismatch, but cannot establish equality for all 15.
+    if matches and complete != DEV_CASES:
+        matches = None
+    return {"cases": len(common), RESTART_FLAG: matches,
+            "rankings_file_sha256": hashlib.sha256(after_bytes).hexdigest()}
+
+
+def restart_verification(directory, before_restart, case_ids):
+    record_path = directory / "restart-verification.json"
+    rankings_path = directory / "es-rankings.json"
+    if before_restart is not None:
+        record = compare_restart_rankings(before_restart, rankings_path, case_ids)
+        record_path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+        return record
+    if not record_path.exists():
+        return None
+    record = json.loads(record_path.read_text(encoding="utf-8"))
+    if isinstance(record, dict) and "rankings_file_sha256" in record:
+        if not rankings_path.exists() or hashlib.sha256(rankings_path.read_bytes()).hexdigest() != record["rankings_file_sha256"]:
+            return None
+    return record
 
 
 def explain_terms(tree):
@@ -33,9 +93,9 @@ def explain_terms(tree):
     return sorted(result, key=lambda item: (-item["contribution"], item["field"], item["term"]))[:8]
 
 
-def main():
-    source = json.loads((ROOT / ".cache/issue7/summary.json").read_text())
-    issue6 = json.loads((ROOT / ".cache/issue6/summary.json").read_text())
+def main(before_restart=None):
+    source = json.loads((ROOT / ".cache/issue7/summary.json").read_text(encoding="utf-8"))
+    issue6 = json.loads((ROOT / ".cache/issue6/summary.json").read_text(encoding="utf-8"))
     assert source["controls_sha256"] == issue6["frozen_controls_sha256"]
     assert source["e5_rankings_sha256"] == issue6["e5_rankings_sha256"]
     assert all(result["complete"] and result["counts"]["success"] == 15 for result in source["results"].values())
@@ -54,11 +114,12 @@ def main():
         analyses.append(compact)
     summary["selected_analyses"] = analyses
     summary["frozen_e5_identical_to_issue6"] = True
-    restart_path = ROOT / ".cache/issue7/restart-verification.json"
-    summary["restart_verification"] = json.loads(restart_path.read_text()) if restart_path.exists() else None
+    summary["restart_verification"] = restart_verification(
+        ROOT / ".cache/issue7", before_restart, {case["case_id"] for case in source["per_case"]})
     baseline_path = ROOT / ".cache/issue6/baseline-ranking-verification.json"
-    summary["recorded_baseline_top20_verification"] = json.loads(baseline_path.read_text()) if baseline_path.exists() else None
-    (ROOT / "reports/person_b/issue7.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n")
+    baseline = json.loads(baseline_path.read_text(encoding="utf-8")) if baseline_path.exists() else None
+    summary["recorded_baseline_top20_verification"] = baseline
+    (ROOT / "reports/person_b/issue7.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     lines = ["# Issue #7：Elasticsearch BM25 关键词召回受控对照", "",
              "日期：2026-11-19。范围为固定 Hard 全库 79,141 条 × 15 道 dev × Query Only。",
              "正式 Python BM25 接口没有替换；Elasticsearch 仅为这项对照实验。", "",
@@ -141,13 +202,18 @@ def main():
               ".venv/bin/python -B -m scripts.project_python -m scripts.local_elasticsearch install",
               ".venv/bin/python -B -m scripts.project_python -m scripts.local_elasticsearch start",
               ".venv/bin/python -B -m scripts.project_python -m scripts.compare_elasticsearch",
-              ".venv/bin/python -B -m scripts.project_python -m scripts.report_elasticsearch_comparison",
+              "cp .cache/issue7/es-rankings.json .cache/issue7/before-restart.json",
+              ".venv/bin/python -B -m scripts.project_python -m scripts.local_elasticsearch stop",
+              ".venv/bin/python -B -m scripts.project_python -m scripts.local_elasticsearch start",
+              ".venv/bin/python -B -m scripts.project_python -m scripts.compare_elasticsearch",
+              ".venv/bin/python -B -m scripts.project_python -m scripts.report_elasticsearch_comparison --before-restart .cache/issue7/before-restart.json",
               ".venv/bin/python -B -m scripts.project_python -m scripts.local_elasticsearch stop", "```", "",
               "首次 compare_rrf 生成 `.cache/issue6/controls.json`，后续身份匹配时复用；compare_elasticsearch 不编码 E5。",
-              ("本次还核对了原交付缓存预测：BM25/E5/RRF 的 15 题 top20 均与审查基线逐题一致。"
-               if summary["recorded_baseline_top20_verification"] else "未提供原交付 top20 的额外核对记录。"),
-              ("ES 实验节点已实际停止并重启，复用全量索引后 15 题 top100 的排名和分数指纹完全一致。"
-               if summary["restart_verification"] else "未提供额外的 ES 重启排名核对记录。"),
+              "", "核验结果", ""]
+    for method in ("bm25", "e5", "rrf"):
+        record = baseline.get(method) if isinstance(baseline, dict) else None
+        lines.append(f"- {method.upper()} 基线 top20 {verification_status(record, BASELINE_FLAG)}")
+    lines += [f"- ES 重启前后 top100 排名和分数 {verification_status(summary['restart_verification'], RESTART_FLAG)}", "",
               "HTTP 索引/搜索需允许访问本机端口；索引存在时先核对身份和完整条数，不覆盖不匹配的索引。",
               f"实测索引 store {source['index_store_bytes']:,} bytes；冻结 E5、原始预测、完整 explain 和运行日志均不提交。",
               "[issue7.json](../reports/person_b/issue7.json) 保存精简配置、全部逐题排名和选定原话/匹配证据。", "",
@@ -161,4 +227,6 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--before-restart", type=Path, help="compare this saved pre-restart es-rankings.json with the current run")
+    main(parser.parse_args().before_restart)

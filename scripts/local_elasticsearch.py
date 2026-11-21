@@ -16,6 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / ".cache/elasticsearch"
 VERSION = "8.17.10"
+CLUSTER_NAME = "skill-routing-experiment"
 ARCHIVE = LOCAL / ("elasticsearch-" + VERSION + "-darwin-aarch64.tar.gz")
 DIST = LOCAL / ("elasticsearch-" + VERSION)
 URL = "https://artifacts.elastic.co/downloads/elasticsearch/" + ARCHIVE.name
@@ -79,22 +80,30 @@ def install():
     print(json.dumps(report), flush=True)
 
 
+def _running_group_commands(pid):
+    # The launcher and server share the new process group, but can exit in either order.
+    listing = subprocess.check_output(["ps", "-Aww", "-o", "pgid=,stat=,command="],
+                                      text=True, errors="replace")
+    commands = []
+    for line in listing.splitlines():
+        fields = line.split(maxsplit=2)
+        if len(fields) >= 2 and fields[0] == str(pid) and not fields[1].startswith("Z"):
+            commands.append(fields[2] if len(fields) == 3 else "")
+    return commands
+
+
 def start():
     if not (DIST / "bin/elasticsearch").exists():
         raise RuntimeError("run install first")
     if (LOCAL / "pid").exists():
         pid = int((LOCAL / "pid").read_text())
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            pass
-        else:
+        if _running_group_commands(pid):
             raise RuntimeError("local Elasticsearch already running: " + str(pid))
     conf = LOCAL / "config"
     shutil.copytree(DIST / "config", conf, dirs_exist_ok=True)
     for name in ("tmp", "data", "logs", "home", "prefs"):
         (LOCAL / name).mkdir(exist_ok=True)
-    settings = {"cluster.name": "skill-routing-experiment", "node.name": "skill-routing-dev",
+    settings = {"cluster.name": CLUSTER_NAME, "node.name": "skill-routing-dev",
                 "network.host": "127.0.0.1", "http.port": 19200, "transport.port": 19300,
                 "discovery.type": "single-node", "xpack.security.enabled": False,
                 "xpack.ml.enabled": False, "xpack.watcher.enabled": False,
@@ -114,7 +123,7 @@ def start():
         try:
             with urllib.request.urlopen("http://127.0.0.1:19200", timeout=2) as response:
                 info = json.load(response)
-            if info["version"]["number"] != VERSION or info["cluster_name"] != "skill-routing-experiment":
+            if info["version"]["number"] != VERSION or info["cluster_name"] != CLUSTER_NAME:
                 raise RuntimeError("port is occupied by a different node")
             print(json.dumps({"pid": process.pid, "url": "http://127.0.0.1:19200", "ready": True,
                               "log": str(LOCAL / "console.log")}))
@@ -130,15 +139,19 @@ def stop():
         print("No managed process")
         return
     pid = int(path.read_text())
-    try:
-        command = subprocess.check_output(["ps", "-p", str(pid), "-o", "command="], text=True)
-        if str(DIST) not in command:
-            raise RuntimeError("refusing to stop an unrelated PID")
-        os.killpg(pid, signal.SIGTERM)
-    except ProcessLookupError:
-        pass
-    except subprocess.CalledProcessError:
-        pass
+    commands = _running_group_commands(pid)
+    if commands:
+        if not any(str(DIST) in command for command in commands):
+            raise RuntimeError("refusing to stop an unrelated process group")
+        try:
+            os.killpg(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass  # The group exited between ps and killpg.
+        deadline = time.monotonic() + 60
+        while _running_group_commands(pid):
+            if time.monotonic() >= deadline:
+                raise RuntimeError(f"Elasticsearch group {pid} still running after 60s; retained {path}")
+            time.sleep(0.2)
     path.unlink()
     print("Stopped managed Elasticsearch process", pid)
 
