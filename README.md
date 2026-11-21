@@ -13,6 +13,10 @@ proposal for the research questions.
 This README explains what Person A provides, where it is, and exactly how
 Persons B and C use it.
 
+The [15-case Query Only BM25 quickstart](specs/003-dev15-bm25-baseline/quickstart.md)
+shows how to run C, compare its 300 ranked positions with B's Python output,
+and score the predictions with A's strict evaluator in one command.
+
 ---
 
 ## 1. What Is Ready and What Is Not

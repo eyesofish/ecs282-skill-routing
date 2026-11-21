@@ -1,10 +1,15 @@
 # 复现 15 题 Query Only BM25 基线
 
-本指南描述 003 实现完成后的验收步骤。资产准备命令来自现有模块，`scripts/integration/run_dev15_bm25.py` 是本轮计划交付的入口。下面的题数和位置数是验收目标。
+从集成仓库运行 `scripts/integration/run_dev15_bm25.py`。命令用 C 生成预测，独立调用 B 对照全部 300 个名次，再把 C 的预测交给 A 严格评分。
 
 ## 一次性准备
 
-在包含 003 实现的项目干净检出根目录执行。准备 Git、Go 1.22 或更高版本，以及 Python 3.11 或 3.12。以下示例把依赖、B 的代码、模型文件和运行结果放在项目的相邻目录。队友可以替换这些路径。网络用于首次下载代码、依赖及固定资产。
+准备 Git、Go 1.22 或更高版本，以及 Python 3.11 或 3.12。从共享分支取得干净检出，后续命令均在此仓库根目录执行。以下示例把依赖、B 的代码、模型文件和运行结果放在项目的相邻目录，路径可自行替换。
+
+```sh
+git clone --branch 003-dev15-bm25-baseline https://github.com/eyesofish/ecs282-skill-routing.git dev15-baseline
+cd dev15-baseline
+```
 
 分别在 Windows PowerShell 或 Linux shell 激活环境。
 
@@ -69,4 +74,10 @@ python scripts/integration/run_dev15_bm25.py --retrieval-repo ../bm25-retrieval 
 
 - 将候选参数改为不存在的 `../bm25-assets/missing.jsonl`，使用新的 `--output-dir`。预期返回非零并指出缺失资产。
 - 用已完成的 `../bm25-runs/first` 再次作为输出目录。预期返回非零，首轮证据仍可查看。
-- 在包含 003 实现的检出中运行 `go test ./...` 与 `python -m unittest discover -s tests -p test_dev15_bm25.py -v`。排名核验的回归用例应覆盖调换一题的第 19、20 名，报告该题及首处差异。其他覆盖包括参考缺题、自洽的 14 题子集及合法的跨文件题目行序变化。
+- 运行下列回归，覆盖两路输入、C 的协议桥、严格评分及一条命令复跑。Go 的桥接测试使用当前 Python 解释器。PowerShell 中先执行 `$env:BM25_TEST_PYTHON = (python -c "import sys; print(sys.executable)")`，Linux shell 中执行 `export BM25_TEST_PYTHON="$(command -v python)"`。
+
+```sh
+go test ./... -count=1
+python -m unittest -v tests.test_bm25_bridge
+python -m unittest discover -s tests -p 'test_dev15_bm25*.py' -v
+```
