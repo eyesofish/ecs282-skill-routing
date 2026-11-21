@@ -458,9 +458,10 @@ cp .cache/issue7/es-rankings.json .cache/issue7/before-restart.json
 - BM25 基线 top20 通过（已比较 15/15 题）
 - E5 基线 top20 通过（已比较 15/15 题）
 - RRF 基线 top20 通过（已比较 15/15 题）
-- ES 重启前后 top100 排名和分数 未核验（记录未注明有效题数）
+- ES 重启前后 top100 排名和分数 通过（已比较 15/15 题）
 
-HTTP 索引/搜索需允许访问本机端口；索引存在时先核对身份和完整条数，不覆盖不匹配的索引。
+建索引前会核对本机节点的版本和集群名。若写入中断，重新运行 compare_elasticsearch 即可。
+已有索引的身份匹配时，脚本会补齐缺失行并核对总数。身份不匹配时会退出。
 实测索引 store 20,826,728 bytes；冻结 E5、原始预测、完整 explain 和运行日志均不提交。
 [issue7.json](../reports/person_b/issue7.json) 保存精简配置、全部逐题排名和选定原话/匹配证据。
 

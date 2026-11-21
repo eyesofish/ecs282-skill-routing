@@ -214,7 +214,8 @@ def main(before_restart=None):
         record = baseline.get(method) if isinstance(baseline, dict) else None
         lines.append(f"- {method.upper()} 基线 top20 {verification_status(record, BASELINE_FLAG)}")
     lines += [f"- ES 重启前后 top100 排名和分数 {verification_status(summary['restart_verification'], RESTART_FLAG)}", "",
-              "HTTP 索引/搜索需允许访问本机端口；索引存在时先核对身份和完整条数，不覆盖不匹配的索引。",
+              "建索引前会核对本机节点的版本和集群名。若写入中断，重新运行 compare_elasticsearch 即可。",
+              "已有索引的身份匹配时，脚本会补齐缺失行并核对总数。身份不匹配时会退出。",
               f"实测索引 store {source['index_store_bytes']:,} bytes；冻结 E5、原始预测、完整 explain 和运行日志均不提交。",
               "[issue7.json](../reports/person_b/issue7.json) 保存精简配置、全部逐题排名和选定原话/匹配证据。", "",
               "这些是 **dev + Query Only + 此固定 ES 配置** 的结果，不是正式历史、Go 联调或 test 集效果。",
