@@ -15,18 +15,19 @@ type Failure struct {
 func (f *Failure) Error() string { return f.Message }
 
 type Prediction struct {
-	SchemaVersion  int         `json:"schema_version"`
-	RunID          string      `json:"run_id"`
-	CaseID         string      `json:"case_id"`
-	TaskID         string      `json:"task_id"`
-	ConditionID    string      `json:"condition_id"`
-	Strategy       string      `json:"strategy"`
-	Method         string      `json:"method"`
-	Simulated      bool        `json:"simulated"`
-	Status         string      `json:"status"`
-	RankedSkillIDs []string    `json:"ranked_skill_ids,omitempty"`
-	Error          *Failure    `json:"error,omitempty"`
-	Audit          *QueryAudit `json:"-"`
+	SchemaVersion  int           `json:"schema_version"`
+	RunID          string        `json:"run_id"`
+	CaseID         string        `json:"case_id"`
+	TaskID         string        `json:"task_id"`
+	ConditionID    string        `json:"condition_id"`
+	Strategy       string        `json:"strategy"`
+	Method         string        `json:"method"`
+	Simulated      bool          `json:"simulated"`
+	Status         string        `json:"status"`
+	RankedSkillIDs []string      `json:"ranked_skill_ids,omitempty"`
+	Error          *Failure      `json:"error,omitempty"`
+	Audit          *QueryAudit   `json:"-"`
+	Rewrite        *RewriteAudit `json:"-"`
 }
 
 type Config struct {
@@ -41,8 +42,18 @@ type Retriever interface {
 	Simulated() bool
 }
 
+// Rewriter sees only the conversation text and publishes the exact query sent to retrieval.
+type Rewriter interface {
+	Rewrite(context.Context, []Message, string) (*RewriteAudit, error)
+}
+
 // Run records per-case failures but returns immediately on cancellation.
 func Run(ctx context.Context, cases []Case, config Config, retriever Retriever) ([]Prediction, error) {
+	return RunWithRewriter(ctx, cases, config, retriever, nil)
+}
+
+// RunWithRewriter uses query_only when no rewriter is supplied.
+func RunWithRewriter(ctx context.Context, cases []Case, config Config, retriever Retriever, rewriter Rewriter) ([]Prediction, error) {
 	if strings.TrimSpace(config.RunID) == "" || config.TopK <= 0 {
 		return nil, errors.New("run ID must not be blank and top K must be positive")
 	}
@@ -54,16 +65,37 @@ func Run(ctx context.Context, cases []Case, config Config, retriever Retriever) 
 	}
 	results := make([]Prediction, 0, len(cases))
 	audited, _ := retriever.(interface{ LastQueryAudit() *QueryAudit })
+	strategy := "query_only"
+	if rewriter != nil {
+		strategy = "query_rewriting"
+	}
 	for _, c := range cases {
 		if err := ctx.Err(); err != nil {
 			return results, err
 		}
 		p := Prediction{
 			SchemaVersion: 1, RunID: config.RunID, CaseID: c.CaseID(),
-			TaskID: c.TaskID(), ConditionID: c.ConditionID(), Strategy: "query_only",
+			TaskID: c.TaskID(), ConditionID: c.ConditionID(), Strategy: strategy,
 			Method: retriever.Name(), Simulated: retriever.Simulated(), Status: "ok",
 		}
-		ids, err := retriever.Retrieve(ctx, c.CurrentRequest(), config.TopK)
+		query := c.CurrentRequest()
+		if rewriter != nil {
+			audit, err := rewriter.Rewrite(ctx, c.History(), query)
+			if cancelErr := ctx.Err(); cancelErr != nil {
+				return results, cancelErr
+			}
+			p.Rewrite = audit
+			if err == nil && (audit == nil || strings.TrimSpace(audit.Query) == "") {
+				err = errors.New("rewriter returned an empty query")
+			}
+			if err != nil {
+				p.Status, p.Error = "error", &Failure{"rewrite_failed", err.Error()}
+				results = append(results, p)
+				continue
+			}
+			query = audit.Query
+		}
+		ids, err := retriever.Retrieve(ctx, query, config.TopK)
 		if cancelErr := ctx.Err(); cancelErr != nil {
 			return results, cancelErr
 		}

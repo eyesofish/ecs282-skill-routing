@@ -8,7 +8,7 @@ proposal for the research questions.
 |---|---|
 | **A** (this branch, `sijia/dataset`) | Dataset, conversation histories, gold labels, evaluation metrics, analysis |
 | **B** | BM25, multilingual E5, and hybrid (RRF) retrieval |
-| **C** | Query Only / Fixed Window / Query Rewriting strategies, Qwen rewriter, experiment runner |
+| **C** | Query Only / Fixed Window / Query Rewriting strategies, DeepSeek query rewriter, experiment runner |
 
 This README explains what Person A provides, where it is, and exactly how
 Persons B and C use it.
@@ -16,6 +16,10 @@ Persons B and C use it.
 The [15-case Query Only BM25 quickstart](specs/003-dev15-bm25-baseline/quickstart.md)
 shows how to run C, compare its 300 ranked positions with B's Python output,
 and score the predictions with A's strict evaluator in one command.
+
+The [DeepSeek query-rewriting quickstart](specs/004-deepseek-bm25/quickstart.md)
+uses two development histories for the same request. It checks that BM25
+returns the same 20 IDs for each saved rewrite through both interfaces.
 
 ---
 

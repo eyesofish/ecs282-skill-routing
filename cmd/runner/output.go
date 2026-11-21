@@ -64,8 +64,9 @@ func auditRow(p runner.Prediction) any {
 		CaseID string `json:"case_id"`
 		Status string `json:"status"`
 		*runner.QueryAudit
-		Error *runner.Failure `json:"error,omitempty"`
-	}{p.CaseID, status, p.Audit, p.Error}
+		Rewrite *runner.RewriteAudit `json:"rewrite,omitempty"`
+		Error   *runner.Failure      `json:"error,omitempty"`
+	}{p.CaseID, status, p.Audit, p.Rewrite, p.Error}
 }
 
 func (ops outputOps) writeRows(ctx context.Context, path string, predictions []runner.Prediction, row func(runner.Prediction) any) error {

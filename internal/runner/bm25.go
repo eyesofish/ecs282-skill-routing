@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -52,8 +53,17 @@ func (b *BM25) LastQueryAudit() *QueryAudit { return b.audit }
 func NewBM25(ctx context.Context, pythonExe, retrievalRepo, candidates, modelDir string, timeout time.Duration, stderr io.Writer) (*BM25, error) {
 	cmd := exec.CommandContext(ctx, pythonExe, "-u", "-X", "utf8", "-c", bm25Bridge,
 		"--retrieval-repo", retrievalRepo, "--candidates", candidates, "--model-dir", modelDir)
+	ExcludeDeepSeekKey(cmd)
 	cmd.Stderr = stderr
 	return startBM25(ctx, cmd, timeout)
+}
+
+// ExcludeDeepSeekKey keeps credentials in the Go process that calls the provider.
+func ExcludeDeepSeekKey(cmd *exec.Cmd) {
+	cmd.Env = slices.DeleteFunc(cmd.Environ(), func(entry string) bool {
+		name, _, _ := strings.Cut(entry, "=")
+		return strings.EqualFold(name, "DEEPSEEK_API_KEY")
+	})
 }
 
 func startBM25(ctx context.Context, cmd *exec.Cmd, timeout time.Duration) (*BM25, error) {

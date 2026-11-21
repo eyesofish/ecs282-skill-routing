@@ -4,11 +4,11 @@ import json
 from pathlib import Path
 
 
-def _ranking_problem(row: dict, pool_ids: set[str], side: str, run_id: str) -> str | None:
+def _ranking_problem(row: dict, pool_ids: set[str], side: str, run_id: str, strategy: str) -> str | None:
     fields = {"case_id", "ranked_skill_ids"}
     if side == "runner":
         identity = {
-            "schema_version": "1.0", "run_id": run_id, "strategy": "query_only", "method": "bm25",
+            "schema_version": "1.0", "run_id": run_id, "strategy": strategy, "method": "bm25",
         }
         for name, value in identity.items():
             if row.get(name) != value:
@@ -35,7 +35,7 @@ def _ranking_problem(row: dict, pool_ids: set[str], side: str, run_id: str) -> s
     return None
 
 
-def _read_rankings(path, expected, pool_ids, side, run_id, differences):
+def _read_rankings(path, expected, pool_ids, side, run_id, strategy, differences):
     seen = set()
     rankings = {}
     with Path(path).open("rb") as source:
@@ -60,7 +60,7 @@ def _read_rankings(path, expected, pool_ids, side, run_id, differences):
             if case_id not in expected:
                 differences.append(dict(at, kind="unexpected"))
                 continue
-            problem = _ranking_problem(row, pool_ids, side, run_id)
+            problem = _ranking_problem(row, pool_ids, side, run_id, strategy)
             if problem:
                 differences.append(dict(at, kind="invalid", reason=problem))
                 continue
@@ -70,15 +70,16 @@ def _read_rankings(path, expected, pool_ids, side, run_id, differences):
     return rankings
 
 
-def compare_files(case_ids, pool_ids, predictions_path, reference_path, run_id) -> dict:
+def compare_files(case_ids, pool_ids, predictions_path, reference_path, run_id,
+                  *, strategy="query_only", expected_count=15) -> dict:
     """Count differing positions only in complete, valid, uniquely paired records."""
     ordered_ids = list(case_ids)
     expected = set(ordered_ids)
     differences = []
-    if len(ordered_ids) != 15 or len(expected) != 15:
-        differences.append({"kind": "invalid_cohort", "reason": "expected 15 distinct case IDs"})
-    predictions = _read_rankings(predictions_path, expected, pool_ids, "runner", run_id, differences)
-    reference = _read_rankings(reference_path, expected, pool_ids, "reference", run_id, differences)
+    if len(ordered_ids) != expected_count or len(expected) != expected_count:
+        differences.append({"kind": "invalid_cohort", "reason": f"expected {expected_count} distinct case IDs"})
+    predictions = _read_rankings(predictions_path, expected, pool_ids, "runner", run_id, strategy, differences)
+    reference = _read_rankings(reference_path, expected, pool_ids, "reference", run_id, strategy, differences)
     compared_cases = 0
     mismatch_count = 0
     for case_id in dict.fromkeys(ordered_ids):

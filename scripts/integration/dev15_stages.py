@@ -9,19 +9,24 @@ import sys
 import tempfile
 
 from src.evaluation.metrics import METRIC_NAMES
-from scripts.integration.dev15_inputs import CASES, GOLD
+from scripts.integration.dev15_inputs import CASES, GOLD, offline_env
 
 
 RUNNER_FILES = ("runner/predictions.jsonl", "runner/query-audit.jsonl", "runner/run_config.json")
 
 
-def _execute(args, root):
+def _execute(args, root, *, api_key=None):
+    env = {**offline_env(), "PYTHONIOENCODING": "utf-8"}
+    if api_key is not None:
+        env["DEEPSEEK_API_KEY"] = api_key
     result = subprocess.run(args, cwd=root, capture_output=True, encoding="utf-8", errors="replace",
-                            env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+                            env=env)
     if result.returncode:
-        detail = (result.stderr.strip() or result.stdout.strip())[-2000:]
+        detail = result.stderr.strip() or result.stdout.strip()
+        if api_key:
+            detail = detail.replace(api_key, "[redacted]")
         command = "go build" if args[0] == "go" else Path(args[0]).name
-        raise ValueError(f"{command} exited with code {result.returncode}: {detail}")
+        raise ValueError(f"{command} exited with code {result.returncode}: {detail[-2000:]}")
 
 
 def _require_fields(record, expected, source):
@@ -45,13 +50,15 @@ def _records(path):
             yield row
 
 
-def _validate_runner(output_dir, cases, run_id, retrieval_repo, model_dir, candidates, identity):
+def _validate_runner(output_dir, cases, run_id, retrieval_repo, model_dir, candidates, identity,
+                     *, strategy="query_only", expected_count=15):
     predictions, audit, config_path = [output_dir / filename for filename in RUNNER_FILES]
     config = json.loads(config_path.read_text(encoding="utf-8"))
     _require_fields(config, {
-        "schema_version": 1, "run_id": run_id, "strategy": "query_only", "method": "bm25",
+        "schema_version": 1, "run_id": run_id, "strategy": strategy, "method": "bm25",
         "top_k": 20, "simulated": False, "input_sha256": identity["cases_sha256"],
-        "input_file": str(cases), "status": "completed", "total": 15, "succeeded": 15, "failed": 0,
+        "input_file": str(cases), "status": "completed", "total": expected_count,
+        "succeeded": expected_count, "failed": 0,
     }, config_path.name)
     _require_fields(config.get("bm25"), {
         "python": sys.executable, "retrieval_repo": str(retrieval_repo),
@@ -63,7 +70,7 @@ def _validate_runner(output_dir, cases, run_id, retrieval_repo, model_dir, candi
     expected_ids = {case["case_id"] for case in _records(cases)}
     for path, required in (
         (predictions, {"status": "success", "schema_version": "1.0", "run_id": run_id,
-                       "method": "bm25", "strategy": "query_only"}),
+                       "method": "bm25", "strategy": strategy}),
         (audit, {"status": "success", "pool_size": identity["candidate_count"]}),
     ):
         remaining = expected_ids.copy()
@@ -97,22 +104,24 @@ def run_runner(root, output_dir, run_id, retrieval_repo, model_dir, candidates, 
     return {"status": "passed", "evidence": list(RUNNER_FILES)}
 
 
-def score_predictions(root, output_dir, run_id, candidates):
+def score_predictions(root, output_dir, run_id, candidates, *, cases=None, strategy="query_only",
+                      expected_count=15):
     """Run the pinned evaluator and retain its unmodified report, even on failure."""
     report_path = output_dir / "evaluation.json"
     try:
         _execute([
             sys.executable, "-m", "src.evaluation.evaluate_predictions",
-            "--cases", str(root / CASES), "--gold", str(root / GOLD),
+            "--cases", str(cases or root / CASES), "--gold", str(root / GOLD),
             "--predictions", str(output_dir / RUNNER_FILES[0]), "--candidates", str(candidates),
             "--incomplete-policy", "error", "--output", str(report_path),
         ], root)
         report = json.loads(report_path.read_text(encoding="utf-8"))
         _require_fields(report, {"schema_version": "1.0", "complete": True, "incomplete_policy": "error",
                                  "validation_errors": []}, "evaluation.json")
-        _require_fields(report.get("run"), {"run_id": run_id, "strategy": "query_only", "method": "bm25"},
+        _require_fields(report.get("run"), {"run_id": run_id, "strategy": strategy, "method": "bm25"},
                         "evaluation.run")
-        _require_fields(report.get("counts"), {"expected": 15, "predictions_received": 15, "success": 15,
+        _require_fields(report.get("counts"), {"expected": expected_count, "predictions_received": expected_count,
+                        "success": expected_count,
                         "error": 0, "missing": 0, "invalid": 0, "unexpected": 0}, "evaluation.counts")
         aggregate = report.get("aggregate")
         for metric in METRIC_NAMES:

@@ -11,6 +11,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/eyesofish/ecs282-skill-routing/internal/runner"
 )
 
 type bm25Identity struct {
@@ -59,13 +61,19 @@ func identifyBM25(ctx context.Context, repo, candidates, modelDir string) (bm25I
 	// Source exports can be run without Git. Only attribute a revision to an
 	// actual checkout at repo, never to a surrounding workspace repository.
 	if _, err := os.Stat(filepath.Join(repo, ".git")); err == nil {
-		if rev, err := exec.CommandContext(ctx, "git", "-C", repo, "rev-parse", "--verify", "HEAD").Output(); err == nil {
+		if rev, err := gitOutput(ctx, repo, "rev-parse", "--verify", "HEAD"); err == nil {
 			id.RetrievalRevision = strings.TrimSpace(string(rev))
-			if status, err := exec.CommandContext(ctx, "git", "-C", repo, "status", "--porcelain", "--", "skill_retrieval").Output(); err == nil {
+			if status, err := gitOutput(ctx, repo, "status", "--porcelain", "--", "skill_retrieval"); err == nil {
 				dirty := len(status) != 0
 				id.RetrievalDirty = &dirty
 			}
 		}
 	}
 	return id, ctx.Err()
+}
+
+func gitOutput(ctx context.Context, repo string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", repo}, args...)...)
+	runner.ExcludeDeepSeekKey(cmd)
+	return cmd.Output()
 }

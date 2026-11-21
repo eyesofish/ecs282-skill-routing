@@ -21,26 +21,27 @@ import (
 )
 
 type runConfig struct {
-	SchemaVersion  int         `json:"schema_version"`
-	RunID          string      `json:"run_id"`
-	Strategy       string      `json:"strategy"`
-	Method         string      `json:"method"`
-	Simulated      bool        `json:"simulated"`
-	MockVersion    string      `json:"mock_version,omitempty"`
-	TopK           int         `json:"top_k"`
-	MockFailOnCall *int        `json:"mock_fail_on_call,omitempty"`
-	BM25           *bm25Config `json:"bm25,omitempty"`
-	InputFile      string      `json:"input_file"`
-	InputSHA256    string      `json:"input_sha256"`
-	GoVersion      string      `json:"go_version"`
-	CodeRevision   string      `json:"code_revision"`
-	CodeDirty      *bool       `json:"code_dirty"`
-	StartedAt      time.Time   `json:"started_at"`
-	FinishedAt     time.Time   `json:"finished_at"`
-	Status         string      `json:"status"`
-	Total          int         `json:"total"`
-	Succeeded      int         `json:"succeeded"`
-	Failed         int         `json:"failed"`
+	SchemaVersion  int            `json:"schema_version"`
+	RunID          string         `json:"run_id"`
+	Strategy       string         `json:"strategy"`
+	Method         string         `json:"method"`
+	Simulated      bool           `json:"simulated"`
+	MockVersion    string         `json:"mock_version,omitempty"`
+	TopK           int            `json:"top_k"`
+	MockFailOnCall *int           `json:"mock_fail_on_call,omitempty"`
+	BM25           *bm25Config    `json:"bm25,omitempty"`
+	Rewrite        *rewriteConfig `json:"rewrite,omitempty"`
+	InputFile      string         `json:"input_file"`
+	InputSHA256    string         `json:"input_sha256"`
+	GoVersion      string         `json:"go_version"`
+	CodeRevision   string         `json:"code_revision"`
+	CodeDirty      *bool          `json:"code_dirty"`
+	StartedAt      time.Time      `json:"started_at"`
+	FinishedAt     time.Time      `json:"finished_at"`
+	Status         string         `json:"status"`
+	Total          int            `json:"total"`
+	Succeeded      int            `json:"succeeded"`
+	Failed         int            `json:"failed"`
 }
 
 type bm25Config struct {
@@ -50,6 +51,16 @@ type bm25Config struct {
 	Candidates       string `json:"candidates"`
 	ModelDir         string `json:"model_dir"`
 	RetrievalTimeout string `json:"retrieval_timeout"`
+}
+
+type rewriteConfig struct {
+	Provider       string  `json:"provider"`
+	RequestedModel string  `json:"requested_model"`
+	PromptVersion  string  `json:"prompt_version"`
+	Thinking       string  `json:"thinking"`
+	Temperature    float64 `json:"temperature"`
+	MaxTokens      int     `json:"max_tokens"`
+	Timeout        string  `json:"timeout"`
 }
 
 func main() {
@@ -77,7 +88,9 @@ func runCLIWithRetriever(ctx context.Context, args []string, stdout, stderr io.W
 	output := flags.String("output-dir", "", "new output directory (must not already exist)")
 	runID := flags.String("run-id", "", "identifier for this experiment run")
 	backend := flags.String("retriever", "", "explicitly select mock or bm25")
-	strategy := flags.String("strategy", "query_only", "input strategy; only query_only is supported")
+	strategy := flags.String("strategy", "query_only", "query_only or query_rewriting (DeepSeek + BM25)")
+	rewriteModel := flags.String("rewrite-model", runner.DefaultRewriteModel, "DeepSeek model for query_rewriting")
+	rewriteTimeout := flags.Duration("rewrite-timeout", time.Minute, "per-case DeepSeek request timeout")
 	topK := flags.Int("top-k", 20, "maximum number of ranked IDs")
 	failOnCall := flags.Int("mock-fail-on-call", 0, "inject a failure on this 1-based call; 0 disables")
 	var bm25 bm25Config
@@ -97,8 +110,8 @@ func runCLIWithRetriever(ctx context.Context, args []string, stdout, stderr io.W
 		fmt.Fprintln(stderr, "Provide --input, --output-dir, --run-id and --retriever. Positional arguments are not supported.")
 		return 2
 	}
-	if (*backend != "mock" && *backend != "bm25") || *strategy != "query_only" || *topK <= 0 || *failOnCall < 0 {
-		fmt.Fprintln(stderr, "Select --retriever mock or bm25, --strategy query_only, positive --top-k and nonnegative --mock-fail-on-call.")
+	if (*backend != "mock" && *backend != "bm25") || *topK <= 0 || *failOnCall < 0 {
+		fmt.Fprintln(stderr, "Select --retriever mock or bm25, positive --top-k and nonnegative --mock-fail-on-call.")
 		return 2
 	}
 	if *backend == "bm25" {
@@ -109,6 +122,40 @@ func runCLIWithRetriever(ctx context.Context, args []string, stdout, stderr io.W
 		}
 	} else if bm25.Python != "" || bm25.RetrievalRepo != "" || bm25.Candidates != "" || bm25.ModelDir != "" || *timeout != defaultTimeout {
 		fmt.Fprintln(stderr, "Python, candidate, model and retrieval-timeout options require --retriever bm25.")
+		return 2
+	}
+	var rewriter runner.Rewriter
+	var rewriteSettings *rewriteConfig
+	switch *strategy {
+	case "query_only":
+		var rewriteOption string
+		flags.Visit(func(f *flag.Flag) {
+			if f.Name == "rewrite-model" || f.Name == "rewrite-timeout" {
+				rewriteOption = f.Name
+			}
+		})
+		if rewriteOption != "" {
+			fmt.Fprintf(stderr, "--%s requires --strategy query_rewriting.\n", rewriteOption)
+			return 2
+		}
+	case "query_rewriting":
+		if *backend != "bm25" {
+			fmt.Fprintln(stderr, "Query rewriting requires --retriever bm25.")
+			return 2
+		}
+		client, err := runner.NewDeepSeek(os.Getenv("DEEPSEEK_API_KEY"), *rewriteModel, *rewriteTimeout)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+		rewriter = client
+		rewriteSettings = &rewriteConfig{
+			Provider: runner.DeepSeekProvider, RequestedModel: strings.TrimSpace(*rewriteModel),
+			PromptVersion: runner.RewritePromptVersion, Thinking: runner.RewriteThinking,
+			Temperature: runner.RewriteTemperature, MaxTokens: runner.RewriteMaxTokens, Timeout: rewriteTimeout.String(),
+		}
+	default:
+		fmt.Fprintln(stderr, "--strategy must be query_only or query_rewriting.")
 		return 2
 	}
 	data, err := readInput(*input)
@@ -157,7 +204,7 @@ func runCLIWithRetriever(ctx context.Context, args []string, stdout, stderr io.W
 		fmt.Fprintln(stderr, "SIMULATED RUN: fixed demo IDs; no real retrieval or evaluation.")
 		retriever = newMock(*failOnCall)
 	}
-	predictions, err := runner.Run(ctx, cases, runner.Config{RunID: *runID, TopK: *topK}, retriever)
+	predictions, err := runner.RunWithRewriter(ctx, cases, runner.Config{RunID: *runID, TopK: *topK}, retriever, rewriter)
 	if worker != nil {
 		if closeErr := worker.Close(); closeErr != nil {
 			err = errors.Join(err, fmt.Errorf("BM25 worker shutdown: %w", closeErr))
@@ -181,7 +228,7 @@ func runCLIWithRetriever(ctx context.Context, args []string, stdout, stderr io.W
 	revision, dirty := buildVersion()
 	config := runConfig{
 		SchemaVersion: 1, RunID: *runID, Strategy: *strategy, Method: retriever.Name(),
-		Simulated: retriever.Simulated(), TopK: *topK,
+		Simulated: retriever.Simulated(), TopK: *topK, Rewrite: rewriteSettings,
 		InputFile: *input, InputSHA256: hex.EncodeToString(digest[:]),
 		GoVersion: runtime.Version(), CodeRevision: revision, CodeDirty: dirty,
 		StartedAt: started, FinishedAt: time.Now().UTC(), Status: "completed", Total: len(predictions),

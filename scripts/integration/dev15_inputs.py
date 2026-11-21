@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -45,10 +46,15 @@ def reserve_workspace(output_dir: Path) -> None:
     output_dir.mkdir(parents=True, exist_ok=False)
 
 
+def offline_env() -> dict[str, str]:
+    """Give offline tools their usual environment without the paid API credential."""
+    return {k: v for k, v in os.environ.items() if k.upper() != "DEEPSEEK_API_KEY"}
+
+
 def _git(root: Path, *args: str) -> str:
     result = subprocess.run(
         ["git", "-C", str(root), *args], capture_output=True, text=True,
-        encoding="utf-8", errors="replace",
+        encoding="utf-8", errors="replace", env=offline_env(),
     )
     if result.returncode:
         raise ValueError(f"cannot verify Git checkout {root}: {result.stderr.strip()}")
