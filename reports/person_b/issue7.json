@@ -2726,7 +2726,11 @@
   "restart_verification": {
     "all_15_top100_rankings_and_scores_identical": true,
     "sha256": "a6e0acf3e8e276b392109ea3dacb9698cd57a9554a2a87c03dc00a8ebabdce95",
-    "index_count": 79141
+    "index_count": 79141,
+    "cases": 15,
+    "rankings_file_sha256": "9086b2abbade3c068e7076a77d31674232ad5238bb9bfd61ce4fc39eca82788a",
+    "verified_on": "2026-11-21",
+    "verification_platform": "Linux x86_64 (WSL2)"
   },
   "recorded_baseline_top20_verification": {
     "bm25": {

@@ -4,7 +4,6 @@ import time
 from pathlib import Path
 
 import numpy as np
-import torch
 
 from skill_retrieval import load_records
 from skill_retrieval.core import document
@@ -15,6 +14,8 @@ MODEL_REVISION = "d128750597153bb5987e10b1c3493a34e5a4502a"
 
 
 def main():
+    import torch
+
     torch.set_num_threads(6)
     expected = json.loads((ROOT / ".cache/teammates/a/data/manifests/eval_core_hard.json").read_text())
     candidate_path = ROOT / ".cache/dataset/candidates.jsonl"

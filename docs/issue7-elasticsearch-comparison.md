@@ -443,14 +443,25 @@ Example: If you find a period of 2.445347 days, write:
 .venv/bin/python -B -m scripts.project_python -m scripts.local_elasticsearch install
 .venv/bin/python -B -m scripts.project_python -m scripts.local_elasticsearch start
 .venv/bin/python -B -m scripts.project_python -m scripts.compare_elasticsearch
-.venv/bin/python -B -m scripts.project_python -m scripts.report_elasticsearch_comparison
+cp .cache/issue7/es-rankings.json .cache/issue7/before-restart.json
+.venv/bin/python -B -m scripts.project_python -m scripts.local_elasticsearch stop
+.venv/bin/python -B -m scripts.project_python -m scripts.local_elasticsearch start
+.venv/bin/python -B -m scripts.project_python -m scripts.compare_elasticsearch
+.venv/bin/python -B -m scripts.project_python -m scripts.report_elasticsearch_comparison --before-restart .cache/issue7/before-restart.json
 .venv/bin/python -B -m scripts.project_python -m scripts.local_elasticsearch stop
 ```
 
 首次 compare_rrf 生成 `.cache/issue6/controls.json`，后续身份匹配时复用；compare_elasticsearch 不编码 E5。
-本次还核对了原交付缓存预测：BM25/E5/RRF 的 15 题 top20 均与审查基线逐题一致。
-ES 实验节点已实际停止并重启，复用全量索引后 15 题 top100 的排名和分数指纹完全一致。
-HTTP 索引/搜索需允许访问本机端口；索引存在时先核对身份和完整条数，不覆盖不匹配的索引。
+
+核验结果
+
+- BM25 基线 top20 通过（已比较 15/15 题）
+- E5 基线 top20 通过（已比较 15/15 题）
+- RRF 基线 top20 通过（已比较 15/15 题）
+- ES 重启前后 top100 排名和分数 通过（已比较 15/15 题）
+
+建索引前会核对本机节点的版本和集群名。若写入中断，重新运行 compare_elasticsearch 即可。
+已有索引的身份匹配时，脚本会补齐缺失行并核对总数。身份不匹配时会退出。
 实测索引 store 20,826,728 bytes；冻结 E5、原始预测、完整 explain 和运行日志均不提交。
 [issue7.json](../reports/person_b/issue7.json) 保存精简配置、全部逐题排名和选定原话/匹配证据。
 

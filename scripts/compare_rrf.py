@@ -20,6 +20,16 @@ OUTPUT = ROOT / ".cache/issue6"
 CONTROLS = ROOT / ".cache/issue6/controls.json"
 
 
+def read_controls(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def write_controls(path, controls):
+    with path.open("w", encoding="utf-8", newline="\n") as stream:
+        json.dump(controls, stream, ensure_ascii=False, indent=2)
+        stream.write("\n")
+
+
 class FrozenRetriever:
     def __init__(self, records, policy, hits, expected_ids):
         self.records, self.policy, self.hits, self.expected_ids = records, policy, hits, expected_ids
@@ -89,7 +99,7 @@ def main():
                 "cases_sha256": file_hash(cases_path), "encoder": encoder.signature,
                 "vector_sha256": file_hash(ROOT / ".cache/full-e5/vectors.f32"),
                 "rrf_k": 60, "retrieval_depth": 100, "metric_depths": [1, 5, 20, 10]}
-    existing = json.loads(CONTROLS.read_text()) if CONTROLS.exists() else None
+    existing = read_controls(CONTROLS) if CONTROLS.exists() else None
     if existing and existing["identity"] != identity:
         raise ValueError("controls identity changed; choose a separate experiment directory")
     frozen_cases = []
@@ -126,7 +136,7 @@ def main():
                          "changed_full_ranking_or_scores": before != after,
                          "changed_top20_ids": [h["skill_id"] for h in before[:20]] != [h["skill_id"] for h in after[:20]]})
     controls = {"identity": identity, "cases": frozen_cases}
-    CONTROLS.write_text(json.dumps(controls, ensure_ascii=False, indent=2) + "\n")
+    write_controls(CONTROLS, controls)
     results = {name: score(rows, name, cases_path) for name, rows in
                (("before", old_predictions), ("after", new_predictions), ("bm25-control", bm25_predictions), ("e5-control", e5_predictions))}
     historical = json.loads(subprocess.check_output(["git", "show", BASELINE + ":reports/person_b/full-dev.json"], cwd=ROOT))
