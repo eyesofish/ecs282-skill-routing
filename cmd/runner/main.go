@@ -88,7 +88,7 @@ func runCLIWithRetriever(ctx context.Context, args []string, stdout, stderr io.W
 	output := flags.String("output-dir", "", "new output directory (must not already exist)")
 	runID := flags.String("run-id", "", "identifier for this experiment run")
 	backend := flags.String("retriever", "", "explicitly select mock or bm25")
-	strategy := flags.String("strategy", "query_only", "query_only or query_rewriting (DeepSeek + BM25)")
+	strategy := flags.String("strategy", "query_only", "query_only, fixed_window (256 E5 tokens), or query_rewriting (DeepSeek + BM25)")
 	rewriteModel := flags.String("rewrite-model", runner.DefaultRewriteModel, "DeepSeek model for query_rewriting")
 	rewriteTimeout := flags.Duration("rewrite-timeout", time.Minute, "per-case DeepSeek request timeout")
 	topK := flags.Int("top-k", 20, "maximum number of ranked IDs")
@@ -127,7 +127,11 @@ func runCLIWithRetriever(ctx context.Context, args []string, stdout, stderr io.W
 	var rewriter runner.Rewriter
 	var rewriteSettings *rewriteConfig
 	switch *strategy {
-	case "query_only":
+	case "query_only", "fixed_window":
+		if *strategy == "fixed_window" && *backend != "bm25" {
+			fmt.Fprintln(stderr, "Fixed window requires --retriever bm25.")
+			return 2
+		}
 		var rewriteOption string
 		flags.Visit(func(f *flag.Flag) {
 			if f.Name == "rewrite-model" || f.Name == "rewrite-timeout" {
@@ -155,7 +159,7 @@ func runCLIWithRetriever(ctx context.Context, args []string, stdout, stderr io.W
 			Temperature: runner.RewriteTemperature, MaxTokens: runner.RewriteMaxTokens, Timeout: rewriteTimeout.String(),
 		}
 	default:
-		fmt.Fprintln(stderr, "--strategy must be query_only or query_rewriting.")
+		fmt.Fprintln(stderr, "--strategy must be query_only, fixed_window, or query_rewriting.")
 		return 2
 	}
 	data, err := readInput(*input)
@@ -204,7 +208,7 @@ func runCLIWithRetriever(ctx context.Context, args []string, stdout, stderr io.W
 		fmt.Fprintln(stderr, "SIMULATED RUN: fixed demo IDs; no real retrieval or evaluation.")
 		retriever = newMock(*failOnCall)
 	}
-	predictions, err := runner.RunWithRewriter(ctx, cases, runner.Config{RunID: *runID, TopK: *topK}, retriever, rewriter)
+	predictions, err := runner.RunWithStrategy(ctx, cases, runner.Config{RunID: *runID, TopK: *topK}, retriever, *strategy, rewriter)
 	if worker != nil {
 		if closeErr := worker.Close(); closeErr != nil {
 			err = errors.Join(err, fmt.Errorf("BM25 worker shutdown: %w", closeErr))

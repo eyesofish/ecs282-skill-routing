@@ -21,6 +21,11 @@ The [DeepSeek query-rewriting quickstart](specs/004-deepseek-bm25/quickstart.md)
 uses two development histories for the same request. It checks that BM25
 returns the same 20 IDs for each saved rewrite through both interfaces.
 
+The [105-case BM25 development comparison](specs/005-fixed-window-bm25/quickstart.md)
+runs Query Only, a 256-token Fixed Window, and Query Rewriting on the same
+provisional cases. A teammate can replay the saved DeepSeek responses offline
+and compare the three ordered rankings and strict scores case by case.
+
 ---
 
 ## 1. What Is Ready and What Is Not

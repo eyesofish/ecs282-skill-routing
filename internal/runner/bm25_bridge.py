@@ -8,6 +8,56 @@ import sys
 
 
 TOKENIZER_REVISION = "d128750597153bb5987e10b1c3493a34e5a4502a"
+WINDOW_TOKENS = 256
+
+
+def fixed_window(search, current, history):
+    """Keep the current request, then a chronological tail of the latest messages."""
+    current_tokens = search.prepare_query(current)["query_tokens_before"]
+    tail = ""
+    kept = 0
+    partial = False
+    if current_tokens < WINDOW_TOKENS:
+        for message in reversed(history):
+            label = "\n" + message["role"] + ": "
+            content = message["content"]
+            candidate_tail = label + content + tail
+            if search.prepare_query(current + candidate_tail)["query_tokens_before"] <= WINDOW_TOKENS:
+                tail = candidate_tail
+                kept += 1
+                continue
+
+            # Cut the source at E5 token boundaries, preserving its Unicode and
+            # checking each candidate with B's full prefix/special-token policy.
+            # Re-encoding a suffix can change its tokenization at the cut.
+            offsets = search.policy.tokenizer(content, add_special_tokens=False,
+                                              return_offsets_mapping=True)["offset_mapping"]
+            for start, _ in offsets[-WINDOW_TOKENS:]:
+                if start == 0 or not content[start:].strip():
+                    continue
+                candidate_tail = label + content[start:] + tail
+                if search.prepare_query(current + candidate_tail)["query_tokens_before"] <= WINDOW_TOKENS:
+                    tail = candidate_tail
+                    kept += 1
+                    partial = True
+                    break
+            break
+
+    return {"assembled_query": current + tail, "current_tokens_before": current_tokens,
+            "history_messages_total": len(history), "history_messages_kept": kept,
+            "partial_oldest": partial, "history_clipped": partial or kept < len(history)}
+
+
+def dispatch(search, request):
+    if not isinstance(request, dict) or request.get("strategy") != "fixed_window":
+        return search.request(request)
+
+    window = fixed_window(search, request["query"], request["history"])
+    response = search.request({"request_id": request["request_id"], "method": request["method"],
+                               "top_k": request["top_k"], "query": window["assembled_query"]})
+    if response["status"] == "ok":
+        response["window"] = window
+    return response
 
 
 def serve(args, output):
@@ -33,7 +83,7 @@ def serve(args, output):
                         "error": {"code": "invalid_request", "message": str(exc)}}
         else:
             try:
-                response = search.request(request)
+                response = dispatch(search, request)
             except Exception as exc:
                 request_id = request.get("request_id") if isinstance(request, dict) else None
                 response = {"request_id": request_id, "status": "error",

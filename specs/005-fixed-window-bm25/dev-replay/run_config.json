@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "run_id": "dev105-deepseek-v33-005",
+  "strategy": "query_rewriting",
+  "method": "bm25",
+  "simulated": false,
+  "top_k": 20,
+  "bm25": {
+    "candidates_sha256": "c687c3af83bd44c6923c7deb3cee9c0d6534181cd5fee39b4059364bee655357",
+    "tokenizer_files_sha256": {
+      "config.json": "9dab198f24c8c0879e481cf7822005d5ecbceedbacb390ffafa594e28d31bac4",
+      "sentencepiece.bpe.model": "cfc8146abe2a0488e9e2a0c56de7952f7c11ab059eca145a0a727afce0db2865",
+      "special_tokens_map.json": "06e405a36dfe4b9604f484f6a1e619af1a7f7d09e34a8555eb0b77b66318067f",
+      "tokenizer.json": "62c24cdc13d4c9952d63718d6c9fa4c287974249e16b7ade6d5a85e7bbb75626",
+      "tokenizer_config.json": "efb5c0d09722e5fe59a462cd2a9976ee216d55b037597d997cd3fe833216da15"
+    },
+    "retrieval_revision": "e37ffff7a6b27c256b023fd8f1659e0f7fb5248e",
+    "retrieval_code_dirty": false,
+    "python": "D:\\Github\\ecs282\\work\\stage1-bm25\\retrieval\\.venv\\Scripts\\python.exe",
+    "retrieval_repo": "D:\\Github\\ecs282\\work\\dev15-b-reference",
+    "candidates": "D:\\Github\\ecs282\\work\\stage1-bm25\\candidates.jsonl",
+    "model_dir": "D:\\Github\\ecs282\\work\\stage1-bm25\\model",
+    "retrieval_timeout": "5m0s"
+  },
+  "rewrite": {
+    "provider": "deepseek",
+    "requested_model": "deepseek-flash",
+    "prompt_version": "standalone-en-v1",
+    "thinking": "disabled",
+    "temperature": 0,
+    "max_tokens": 128,
+    "timeout": "1m0s"
+  },
+  "input_file": "D:\\Github\\ecs282\\work\\005-fixed-window-bm25\\data\\stage2\\provisional\\dev15_v3.3_cases.jsonl",
+  "input_sha256": "1348ed1264bef05befcc1ef05897cebece7b1bd0c3bdb9650e194ea8d23b58ac",
+  "go_version": "go1.27.4",
+  "code_revision": "a34eb9b0a56b35fcd9f67cfde58b043277f56632",
+  "code_dirty": false,
+  "started_at": "2026-11-22T00:15:31.7427848Z",
+  "finished_at": "2026-11-22T00:17:31.6426514Z",
+  "status": "completed",
+  "total": 105,
+  "succeeded": 105,
+  "failed": 0
+}

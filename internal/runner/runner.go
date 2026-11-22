@@ -35,7 +35,8 @@ type Config struct {
 	TopK  int
 }
 
-// Retriever receives only the chosen query, never the case IDs, history or labels.
+// Retriever receives the chosen query. A fixed-window backend also implements
+// RetrieveWindow to assemble the query using its own loaded tokenizer.
 type Retriever interface {
 	Retrieve(context.Context, string, int) ([]string, error)
 	Name() string
@@ -54,21 +55,42 @@ func Run(ctx context.Context, cases []Case, config Config, retriever Retriever) 
 
 // RunWithRewriter uses query_only when no rewriter is supplied.
 func RunWithRewriter(ctx context.Context, cases []Case, config Config, retriever Retriever, rewriter Rewriter) ([]Prediction, error) {
+	strategy := "query_only"
+	if rewriter != nil {
+		strategy = "query_rewriting"
+	}
+	return RunWithStrategy(ctx, cases, config, retriever, strategy, rewriter)
+}
+
+// RunWithStrategy selects the retrieval input explicitly. Only the fixed-window
+// bridge and the rewrite provider receive history. Neither sees case labels.
+func RunWithStrategy(ctx context.Context, cases []Case, config Config, retriever Retriever, strategy string, rewriter Rewriter) ([]Prediction, error) {
 	if strings.TrimSpace(config.RunID) == "" || config.TopK <= 0 {
 		return nil, errors.New("run ID must not be blank and top K must be positive")
 	}
 	if retriever == nil || strings.TrimSpace(retriever.Name()) == "" {
 		return nil, errors.New("a named retriever is required")
 	}
+	if (strategy == "query_rewriting") != (rewriter != nil) {
+		return nil, errors.New("a rewriter is required only for query_rewriting")
+	}
+	var window fixedWindowRetriever
+	switch strategy {
+	case "query_only", "query_rewriting":
+	case "fixed_window":
+		var ok bool
+		window, ok = retriever.(fixedWindowRetriever)
+		if !ok {
+			return nil, errors.New("fixed_window requires a tokenizer-aware retriever")
+		}
+	default:
+		return nil, errors.New("unknown input strategy")
+	}
 	if err := validateCases(cases); err != nil {
 		return nil, err
 	}
 	results := make([]Prediction, 0, len(cases))
 	audited, _ := retriever.(interface{ LastQueryAudit() *QueryAudit })
-	strategy := "query_only"
-	if rewriter != nil {
-		strategy = "query_rewriting"
-	}
 	for _, c := range cases {
 		if err := ctx.Err(); err != nil {
 			return results, err
@@ -95,7 +117,13 @@ func RunWithRewriter(ctx context.Context, cases []Case, config Config, retriever
 			}
 			query = audit.Query
 		}
-		ids, err := retriever.Retrieve(ctx, query, config.TopK)
+		var ids []string
+		var err error
+		if window != nil {
+			ids, err = window.RetrieveWindow(ctx, query, c.History(), config.TopK)
+		} else {
+			ids, err = retriever.Retrieve(ctx, query, config.TopK)
+		}
 		if cancelErr := ctx.Err(); cancelErr != nil {
 			return results, cancelErr
 		}
@@ -113,13 +141,21 @@ func RunWithRewriter(ctx context.Context, cases []Case, config Config, retriever
 		} else if err := validateRanking(ids, config.TopK); err != nil {
 			p.Status, p.Error = "error", &Failure{"invalid_ranking", err.Error()}
 		} else {
-			// Backend buffers may be reused; each result must own its ranking.
-			p.RankedSkillIDs = append([]string(nil), ids...)
 			if audited != nil {
 				if audit := audited.LastQueryAudit(); audit != nil {
 					snapshot := *audit
+					if audit.Window != nil {
+						windowSnapshot := *audit.Window
+						snapshot.Window = &windowSnapshot
+					}
 					p.Audit = &snapshot
 				}
+			}
+			if window != nil && (p.Audit == nil || p.Audit.Window == nil) {
+				p.Status, p.Error = "error", &Failure{"retrieval_failed", "fixed_window retriever returned a ranking without its window audit"}
+			} else {
+				// Backend buffers may be reused; each result must own its ranking.
+				p.RankedSkillIDs = append([]string(nil), ids...)
 			}
 		}
 		results = append(results, p)
