@@ -1,0 +1,102 @@
+{
+  "schema_version": "1.0",
+  "artifact": "hard-candidate-library",
+  "dataset": {
+    "repo_id": "pipizhao/SkillRouter-Eval-Core",
+    "revision": "20a03920e7f08d76b67af367350d25ef4468198e",
+    "source_url": "https://huggingface.co/datasets/pipizhao/SkillRouter-Eval-Core/tree/20a03920e7f08d76b67af367350d25ef4468198e"
+  },
+  "candidate_contract": "contracts/v1/candidate.schema.json",
+  "fields": [
+    "skill_id",
+    "name",
+    "description",
+    "body"
+  ],
+  "record_count": 79141,
+  "benchmark": {
+    "task_count": 87,
+    "relevance_entry_count": 87
+  },
+  "output": {
+    "path": "data/processed/candidates.jsonl",
+    "bytes": 657142278,
+    "sha256": "c687c3af83bd44c6923c7deb3cee9c0d6534181cd5fee39b4059364bee655357"
+  },
+  "source_files": {
+    "manifest.json": {
+      "bytes": 2404,
+      "sha256": "d472ca7ad3455179f984ac20be835575519f2aa28bfc4aaac0ccfc5123101615"
+    },
+    "tasks.jsonl": {
+      "bytes": 148816,
+      "sha256": "760b9d5b345b929ded9eb14e8ef2fd61422a1fb63b6607facaed4fc3baf2634e"
+    },
+    "relevance.json": {
+      "bytes": 61894,
+      "sha256": "7a908f387b8f1c795897b0984f417a055774d99a60d7496ee4f5e06d6b5ad0fe"
+    },
+    "hard_shards": [
+      {
+        "path": "hard/part-00000.jsonl.gz",
+        "records": 7419,
+        "bytes": 21255877,
+        "sha256": "bbafbb5752edd7bf9b28e82272a9182f5af3c0ad514249c0d9afb3d633424386"
+      },
+      {
+        "path": "hard/part-00001.jsonl.gz",
+        "records": 8270,
+        "bytes": 21603423,
+        "sha256": "1f674074d7220804bd7643d169164bb5d5fda632e50306a0a31a6c79100e595f"
+      },
+      {
+        "path": "hard/part-00002.jsonl.gz",
+        "records": 7880,
+        "bytes": 21441145,
+        "sha256": "b039a5bfabb0b0e29533ef1232c70834823f303d66b8525aae6a3f2144b5e2db"
+      },
+      {
+        "path": "hard/part-00003.jsonl.gz",
+        "records": 7748,
+        "bytes": 21298284,
+        "sha256": "dfec86cfb12ca62bac36b89c2bd9db8c12699f777431b63639b45241b17770d9"
+      },
+      {
+        "path": "hard/part-00004.jsonl.gz",
+        "records": 7747,
+        "bytes": 21259227,
+        "sha256": "895bdc04a474fb416c6a9fdbf35669bf9a02f50375041edaed8d1fb5df51e6b8"
+      },
+      {
+        "path": "hard/part-00005.jsonl.gz",
+        "records": 8568,
+        "bytes": 22026801,
+        "sha256": "9f77725b3bca02d4e43b96abd56330845754ab10e2eca4dba4215a99afd14ec3"
+      },
+      {
+        "path": "hard/part-00006.jsonl.gz",
+        "records": 8609,
+        "bytes": 21939283,
+        "sha256": "429a4331e420fc9d545f2e5f68a0deac9f597a738bb2c963225050dfa59ee650"
+      },
+      {
+        "path": "hard/part-00007.jsonl.gz",
+        "records": 7884,
+        "bytes": 21313617,
+        "sha256": "ac73e70f4289532bf0b29a3b5c037c34b121c5463cc70666592b66fc55be3aeb"
+      },
+      {
+        "path": "hard/part-00008.jsonl.gz",
+        "records": 7951,
+        "bytes": 21219471,
+        "sha256": "0b13fdd1e1ad52383c98053aa40e40cbe2e34348c0c1b2892f50c59c81fef5c3"
+      },
+      {
+        "path": "hard/part-00009.jsonl.gz",
+        "records": 7065,
+        "bytes": 17646717,
+        "sha256": "7fbcb2afc743b85bc464ab9ec06798a6fdfe06aab07f874be2fd6716bd2c36c2"
+      }
+    ]
+  }
+}

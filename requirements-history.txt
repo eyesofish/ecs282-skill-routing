@@ -1,0 +1,5 @@
+# Model generation is optional for teammates who only consume fixed histories.
+transformers>=4.45,<5
+accelerate>=0.34,<2
+safetensors>=0.4,<1
+torch>=2.2,<3

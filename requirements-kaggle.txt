@@ -1,0 +1,4 @@
+# Kaggle already supplies a CUDA-compatible PyTorch build. Do not replace it.
+transformers>=4.45,<5
+accelerate>=0.34,<2
+safetensors>=0.4,<1

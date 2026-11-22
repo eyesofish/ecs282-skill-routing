@@ -9,8 +9,9 @@ steps, not actions performed just by reading this guide.
 
 ## 1. Prepare a project-local environment
 
-Use Python 3.10+ for a new environment. The recorded run used an existing
-Python 3.9.6 environment. Requirements are bounded ranges, not a lockfile;
+Use Python 3.11 or 3.12 for a new shared A/B/C environment; C's integration
+scripts require this version. The original B run used an existing Python
+3.9.6 environment. Requirements are bounded ranges, not a lockfile;
 the recorded resolved versions are in the full results report.
 
 ```sh
@@ -24,13 +25,16 @@ export PYTHONPYCACHEPREFIX="$PWD/.cache/pycache"
 export XDG_CACHE_HOME="$PWD/.cache/xdg"
 export HF_HOME="$PWD/.cache/huggingface"
 export TORCH_HOME="$PWD/.cache/torch"
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
+python3.11 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt -r requirements-dev.txt
 ```
 
 Packages stay in `.venv/`; downloads and temporary files stay in `.cache/`.
 The validated local setup including raw data and vectors occupied about 2.96 GB.
 Platform-dependent wheels can differ; retain the agreed 5 GB limit for this workspace.
+Do not replace an existing working environment just to read or review the
+project. Cached embeddings identify resolved software versions as well as
+model settings; a different environment may require an explicit cache rebuild.
 
 ## 2. Obtain the pinned E5 model
 

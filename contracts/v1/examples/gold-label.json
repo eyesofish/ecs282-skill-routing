@@ -1,0 +1,8 @@
+{
+  "schema_version": "1.0",
+  "task_id": "3d-scan-calc",
+  "core_gt_ids": ["gt/mesh-analysis"],
+  "relevance": {
+    "gt/mesh-analysis": 3
+  }
+}

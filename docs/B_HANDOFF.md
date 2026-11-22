@@ -5,12 +5,19 @@ Resource preparation commands are maintained in [retrieval-usage.md](retrieval-u
 
 ## Versions and scope
 
-A snapshot: `sijia/dataset` at `5b8d18727e4a0f7bd909c9c8f086f26305a8467b`.
-C snapshot: `feature/query-rewriting` at `704d04ed0f77dc4b41d58877b69ea8faff47706c`.
-Both were fetched before inspection. Teammate files are exported with `git show`
-under ignored `.cache/teammates/`; neither branch was merged. A/C contracts
-are not modified. Local repository guidance has no AGENTS.md and its
-constitution remains a template.
+Current integration review (2026-11-22, Pacific time): main / C PR #13 at
+`a34eb9b0a56b35fcd9f67cfde58b043277f56632`; C PR #14 at
+`5b5b6541e611001403f4fcaeccd522c47c6f7a15`; C's frozen B dependency at
+`e37ffff7a6b27c256b023fd8f1659e0f7fb5248e`. Main's existing A/C files are
+retained in this branch. PR #14 was reviewed in an isolated checkout and is
+not included here. See [the independent review](reviews/person-b-pr13-pr14-review.md).
+
+The original B baseline and #6/#7 controlled experiments deliberately retain
+their historical pins: A `5b8d18727e4a0f7bd909c9c8f086f26305a8467b` and
+C mock `704d04ed0f77dc4b41d58877b69ea8faff47706c`. Their ignored
+`.cache/teammates/` exports are experimental snapshots, not current team status.
+Neither the shared contracts nor the original measured results were rewritten.
+No AGENTS.md applies in this checkout; the constitution is still a template.
 
 Dataset: `pipizhao/SkillRouter-Eval-Core`, revision
 `20a03920e7f08d76b67af367350d25ef4468198e`. A's 79,141-row candidate file
@@ -60,9 +67,13 @@ response = search.request({"request_id": "demo-001", "query": "查询天气",
 # errors: {request_id, status: "error", error: {code, message}}
 ```
 
-The helper is a Python callable, not C's transport or formal Go adapter.
-**Go invocation has not been validated.** C owns the persistent subprocess,
-JSONL I/O, lifecycle/timeout and Go error handling. No paid API is invoked.
+The helper is a Python callable. C owns the persistent subprocess, JSONL I/O,
+lifecycle/timeout and Go error handling. **Real Go → Python BM25 invocation is
+now independently verified**: PR #13 Query Only matched all 300 positions on
+15 dev cases; PR #14 Query Only and Fixed Window each passed 105/105 cases.
+Replaying C's saved rewrites through B reproduced all 2,100 positions. This
+review made no paid API calls. It does not validate Go E5/RRF; C's newer PR #16
+is outside the reviewed scope.
 Initialization failures raise clearly; they do not silently build a new
 cache or downgrade retrieval methods. Unsupported/uninitialized methods,
 blank queries, invalid top_k and empty pools give explicit request errors;
@@ -155,7 +166,14 @@ are ignored under `.cache/stage1-bm25` and `.cache/full-dev`.
 
 ## Contract differences and remaining external work
 
-| Field | A v1 prediction | Current C mock |
+The current main C runner converts real BM25 predictions to A's strict v1
+shape: schema version `"1.0"`, `success` / `error`, exactly 20 original IDs
+on success, and `[]` plus a string error on failure. B's own request envelope
+still uses `ok` and an error object; it is not an evaluator prediction.
+
+The following table is **historical**, for C's original mock at `704d04e`:
+
+| Field | A v1 prediction | Historical C mock |
 |---|---|---|
 | schema_version | string `"1.0"` | integer `1` |
 | success status | `success` | `ok` |
@@ -164,15 +182,14 @@ are ignored under `.cache/stage1-bm25` and `.cache/full-dev`.
 | extra fields | forbidden | task_id/condition_id/simulated |
 | method | bm25/e5/rrf | mock |
 
-B's experiment script writes A's exact prediction shape. It does not relabel
-C's mock output or change either formal contract. The B request response is
-distinct from an A prediction. C must finalize conversion in its adapter.
+B's historical scripts still use their original pinned A evaluator to keep
+the controlled studies comparable. The new C review uses the current strict
+evaluator at `e377ece` and validates coverage and rankings independently.
 
-At the inspected commits C has only MockRetriever, no real Go/Python adapter
-and no callable DeepSeek rewrite implementation. A has dev/test no-history
-cases and history-generation scripts/reviews, but no fixed official
-`data/stage2/dev_cases.jsonl` or `test_cases.jsonl` history artifact. Therefore
-history-based and rewritten-query comparisons depend on A/C artifacts. B has
+Remaining external work: A's issue #11 must freeze the formal history
+configuration/data. C's 105 v3.3 cases and saved rewrites are development
+artifacts, not final experiment evidence. C owns PR #14's merge and the newer
+#15 / PR #16 E5/RRF integration, which this review has not validated. B has
 not generated formal histories, fabricated rewrites or called paid APIs.
 
 Actual full-data results and passed checks are recorded in
@@ -181,9 +198,14 @@ Actual full-data results and passed checks are recorded in
 
 ## Completed validation and local commits
 
-32 tests passed without skips: 25 unit/interface/cache tests and 7 actual E5
-tests at the original delivery. After issues #6/#7, 38 tests pass without skips
-(31 model-free, 7 actual E5). The complete 79,141 x 768 matrix passed finite/normalization checks and
+32 tests passed without skips at the original delivery; #6/#7 raised this to
+38, and PR #10 raised B's current total to **47 passing tests, no skips**
+(40 model-free plus 7 actual E5). After synchronizing main, the combined
+Python 3.11 suite passed 182 tests and skipped only the 7 E5 tests; those 7
+passed separately in the existing Python 3.9 model environment. PR #13's
+142 and PR #14's 159 Python tests, both Go suites and `go vet` also passed.
+See the review for the exact split environments and reproduction commands.
+The complete 79,141 x 768 matrix passed finite/normalization checks and
 five-row re-encoding alignment QA; fresh-process load and build-command reuse
 were verified with passage encoding disabled. Stage1 BM25 completed 5/5 cases;
 dev bm25/e5/rrf each completed 15/15 using A's scorer. The standalone Python

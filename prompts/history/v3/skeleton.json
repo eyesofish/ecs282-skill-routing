@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "skeleton_id": "history-skeleton-v3.2",
+  "description": "Conversation skeleton shared by every Related and Unrelated history. The first user turn always uses user_goals[0] with the first fact. Every later user turn uses one (goal, fact) pair; all pairs are shuffled once per fact-source task with a fixed seed and used before any pair repeats. Every user goal is a question. Assistant turns cycle through assistant_goals and use assistant_summary_goal only every summary_every-th assistant turn.",
+  "user_goals": [
+    "Introduce the project in one or two sentences, say why it matters to you, and end with a question asking for help with this point: {fact}",
+    "Ask how the assistant would approach this part of the work: {fact}",
+    "Ask what this detail means and why it matters: {fact}",
+    "As someone who is not an expert, ask about a concept or term that appears in this point: {fact}",
+    "Ask what could go wrong or which edge cases to watch for regarding this point: {fact}",
+    "Ask how you could check that this part is done correctly: {fact}",
+    "Ask what the expected result or output should look like for this point: {fact}",
+    "Say you are short on time and ask what to prioritize, mentioning this point: {fact}",
+    "Ask the assistant to explain its reasoning about this point in simpler words: {fact}",
+    "Ask whether there are common mistakes people make with this point: {fact}",
+    "Ask how this point connects to the rest of the project: {fact}",
+    "Ask what you should double-check before starting on this point: {fact}"
+  ],
+  "assistant_goals": [
+    "Answer the user's question directly and explain your reasoning.",
+    "Answer the user's question with a short step-by-step plan written as prose.",
+    "Answer the user's question and point out one trade-off or risk.",
+    "Answer the user's question and briefly explain any concept the user may not know."
+  ],
+  "assistant_summary_goal": "Answer the user's question, then briefly summarize what has been agreed so far.",
+  "summary_every": 8,
+  "extension_goal": "Continue your own last reply (the final assistant message above) with one or two more sentences that add a useful point. Do not repeat what you already said and do not greet the user again."
+}

@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "run_id": "stage1-smoke-bm25",
+  "case_id": "3d-scan-calc__no-history__v1",
+  "strategy": "query_only",
+  "method": "bm25",
+  "status": "success",
+  "ranked_skill_ids": [
+    "gt/mesh-analysis",
+    "design/openscad-library-check",
+    "design-principles/affordances",
+    "applied/81-pipecat",
+    "applied/35-google-adk-reliable-agents",
+    "applied/80-livekit-agents-panaversity-agentfactory",
+    "design/ios-test-design-caphtech-claude-marketplace",
+    "design/steam-linux",
+    "design/scene-sequencing-jwynia-the-kepler-testimoni-53c149fc",
+    "design/openscad-library-check-euda1mon1a-parametric-projects-c034e8c3",
+    "design/image-validator-chekos-bns-marketplace-2697c853",
+    "design/agentuity-cli-cloud-apikey-list-agentuity-examples",
+    "design/frontend-web-engineer-benswift-dotfiles",
+    "design/ralph-prompt-builder-adaptationio-skrillz",
+    "design/cui-marketplace-architecture-cuioss-cui-llm-rules-1822ca18",
+    "design/bootstrap-guidelines",
+    "design/create-jira-feature",
+    "design/find-for-designs-scopes-for-a-project",
+    "design/cui-jsdoc-cuioss-cui-llm-rules",
+    "design/unity-game-ui-toolkit-design-akiojin-unity-mcp-server-692e0cf3"
+  ]
+}

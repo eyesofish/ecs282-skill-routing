@@ -1,5 +1,26 @@
+# Downloaded and generated dataset artifacts are reproducible and too large for Git.
+/data/raw/
+/data/processed/*.jsonl
+/data/processed/*.tmp
+/data/stage1/reports/
+/data/stage2/work/
+/kaggle_stage2_bundle.zip
+
+# Python caches and test artifacts.
 __pycache__/
 *.py[cod]
+.pytest_cache/
+/.test-tmp/
+
+# Local evaluation reports.
+/reports/*
+!/reports/person_b/
+
+# Binaries from building the Go CLI at the repository root.
+/runner
+/runner.exe
+
+# Project-local dependencies, model weights and runtime artifacts.
 .venv/
-.cache/
 .models/
+.cache/

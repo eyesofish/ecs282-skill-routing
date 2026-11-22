@@ -1,0 +1,9 @@
+{
+  "schema_version": "1.0",
+  "case_id": "3d-scan-calc__no-history__v1",
+  "task_id": "3d-scan-calc",
+  "split": "dev",
+  "condition_id": "no-history",
+  "current_request": "Calculate the part mass from an STL scan and material density.",
+  "history": []
+}

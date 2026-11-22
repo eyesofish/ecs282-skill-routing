@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "selection_name": "stage1-minimal-integration",
+  "description": "Five scored core tasks reserved for the eventual development split.",
+  "task_ids": [
+    "3d-scan-calc",
+    "citation-check",
+    "crystallographic-wyckoff-position-analysis",
+    "adaptive-cruise-control",
+    "earthquake-phase-association"
+  ]
+}
