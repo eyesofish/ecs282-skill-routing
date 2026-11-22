@@ -32,3 +32,5 @@ python scripts/integration/run_dev105_bm25.py --retrieval-repo ../bm25-retrieval
 | `comparison.json` | 无历史等价核验、历史裁剪计数、原始 DeepSeek token 用量与累计 API 耗时，以及可回查的案例。 |
 
 三份严格报告和配对表保存在指定的本地输出目录。仓库中的 `dev-replay/` 保存本轮改写分支的输入审计、对照排名和配置，供组内离线复验。API 耗时是原始调用的网络往返累计时长，离线回放不会产生新的 API 用量。
+
+本轮的覆盖数、复验记录和可回查的案例见[验收记录](validation.md)。
