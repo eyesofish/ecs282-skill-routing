@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if not __package__:
     sys.path.insert(0, str(ROOT))
 
-from scripts.integration.dev15_inputs import CASES, parse_args, preflight, reserve_workspace
+from scripts.integration.dev15_inputs import CASES, offline_env, parse_args, preflight, reserve_workspace
 from scripts.integration.dev15_parity import compare_files
 from scripts.integration.dev15_stages import run_runner, score_predictions
 
@@ -31,7 +31,7 @@ def environment_versions():
         except metadata.PackageNotFoundError:
             versions[package] = None
     try:
-        versions["go"] = subprocess.check_output(["go", "version"], text=True).strip()
+        versions["go"] = subprocess.check_output(["go", "version"], text=True, env=offline_env()).strip()
     except (OSError, subprocess.CalledProcessError):
         versions["go"] = None
     return versions
@@ -58,7 +58,7 @@ def run_reference(root, output_dir, retrieval_repo, model_dir, candidates):
                "--retrieval-repo", str(retrieval_repo), "--model-dir", str(model_dir),
                "--candidates", str(candidates), "--cases", str(root / CASES), "--output", str(output)]
     run = subprocess.run(command, cwd=root, capture_output=True, encoding="utf-8", errors="replace",
-                         env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+                         env={**offline_env(), "PYTHONIOENCODING": "utf-8"})
     evidence = [output.name] if output.is_file() else []
     if run.returncode:
         return {"status": "failed", "returncode": run.returncode, "evidence": evidence,

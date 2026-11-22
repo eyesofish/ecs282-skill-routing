@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from scripts.integration import dev15_stages, run_deepseek_smoke as smoke
+from scripts.integration import dev15_stages, run_deepseek_smoke as smoke, run_dev15_bm25 as baseline
 
 
 def read_rows(path):
@@ -146,3 +146,16 @@ class DeepSeekSmokeTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, r"failure involving \[redacted\]") as failure:
                 dev15_stages._execute(["runner"], self.base, api_key="unit-test")
             self.assertNotIn("unit-test", str(failure.exception))
+
+    def test_query_only_version_and_reference_children_drop_api_key(self):
+        self.out.mkdir()
+        (self.out / "reference.jsonl").touch()
+        with (patch.dict(os.environ, {"DEEPSEEK_API_KEY": "fixture-key", "KEEP_ME": "keep"}),
+              patch.object(baseline.subprocess, "check_output", return_value="go version test") as version,
+              patch.object(baseline.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as reference):
+            self.assertEqual(baseline.environment_versions()["go"], "go version test")
+            self.assertEqual(baseline.run_reference(self.base, self.out, self.base, self.base, self.base)["status"],
+                             "passed")
+            for child in (version, reference):
+                self.assertNotIn("DEEPSEEK_API_KEY", child.call_args.kwargs["env"])
+                self.assertEqual(child.call_args.kwargs["env"]["KEEP_ME"], "keep")

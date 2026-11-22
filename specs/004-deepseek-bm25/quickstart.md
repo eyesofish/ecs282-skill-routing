@@ -25,6 +25,8 @@ python scripts/integration/run_deepseek_smoke.py --retrieval-repo ../bm25-retrie
 
 ## 复核已有改写
 
+首次真实联调的 HTTP 状态、用量和 40 个名次的核验结果见[实测记录](validation.md)。
+
 在仓库根目录执行下面的命令，可用已保存的文本重新生成参考排名。这一步完全在本地执行。将 `--output` 指向尚未存在的文件。
 
 ```sh
