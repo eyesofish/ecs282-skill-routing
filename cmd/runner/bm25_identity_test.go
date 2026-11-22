@@ -15,7 +15,7 @@ func TestIdentifyBM25UsesActualCandidateAndTokenizerBytes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	id, err := identifyBM25(context.Background(), dir, candidates, dir)
+	id, err := identifyRetrieval(context.Background(), dir, candidates, dir)
 	if err != nil {
 		t.Fatal(err)
 	}

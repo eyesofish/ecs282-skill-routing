@@ -31,9 +31,10 @@ type QueryAudit struct {
 	CallerLatencyMS    float64      `json:"caller_latency_ms"`
 }
 
-// BM25 owns a single sequential Python session, including its loaded index.
+// PythonRetriever owns a single sequential B session, including its loaded index.
 // Close it after Run returns, including after a canceled run.
-type BM25 struct {
+type PythonRetriever struct {
+	method   string
 	cmd      *exec.Cmd
 	input    io.WriteCloser
 	output   *bufio.Reader
@@ -44,19 +45,48 @@ type BM25 struct {
 	closed   bool
 }
 
-func (*BM25) Name() string    { return "bm25" }
-func (*BM25) Simulated() bool { return false }
+type BM25 = PythonRetriever
 
-func (b *BM25) LastQueryAudit() *QueryAudit { return b.audit }
+func (b *PythonRetriever) Name() string  { return b.method }
+func (*PythonRetriever) Simulated() bool { return false }
+
+// DenseCache identifies the B cache and the runtime that created its vectors.
+type DenseCache struct {
+	Dir            string `json:"cache_dir"`
+	ManifestSHA256 string `json:"cache_manifest_sha256"`
+	Device         string `json:"device"`
+	Threads        int    `json:"num_threads"`
+	BatchSize      int    `json:"batch_size"`
+}
+
+func (b *PythonRetriever) LastQueryAudit() *QueryAudit { return b.audit }
 
 // NewBM25 waits for the worker to finish indexing. The startup handshake and
 // each later request have separate timeouts; the run context owns the process.
 func NewBM25(ctx context.Context, pythonExe, retrievalRepo, candidates, modelDir string, timeout time.Duration, stderr io.Writer) (*BM25, error) {
-	cmd := exec.CommandContext(ctx, pythonExe, "-u", "-X", "utf8", "-c", bm25Bridge,
-		"--retrieval-repo", retrievalRepo, "--candidates", candidates, "--model-dir", modelDir)
+	return NewPythonRetriever(ctx, "bm25", pythonExe, retrievalRepo, candidates, modelDir, nil, timeout, stderr)
+}
+
+func NewPythonRetriever(ctx context.Context, method, pythonExe, retrievalRepo, candidates, modelDir string, cache *DenseCache, timeout time.Duration, stderr io.Writer) (*PythonRetriever, error) {
+	args := []string{"-u", "-X", "utf8", "-c", bm25Bridge,
+		"--retrieval-repo", retrievalRepo, "--candidates", candidates, "--model-dir", modelDir}
+	switch method {
+	case "bm25":
+		if cache != nil {
+			return nil, errors.New("BM25 does not use a vector cache")
+		}
+	case "e5", "rrf":
+		if cache == nil || cache.Dir == "" || cache.Threads <= 0 || cache.BatchSize <= 0 || cache.Device == "" {
+			return nil, errors.New("E5 and RRF require a complete dense cache configuration")
+		}
+		args = append(args, "--cache-dir", cache.Dir, "--device", cache.Device, "--batch-size", strconv.Itoa(cache.BatchSize), "--num-threads", strconv.Itoa(cache.Threads))
+	default:
+		return nil, fmt.Errorf("unsupported retrieval method %q", method)
+	}
+	cmd := exec.CommandContext(ctx, pythonExe, args...)
 	ExcludeDeepSeekKey(cmd)
 	cmd.Stderr = stderr
-	return startBM25(ctx, cmd, timeout)
+	return startPythonRetriever(ctx, method, cmd, timeout)
 }
 
 // ExcludeDeepSeekKey keeps credentials in the Go process that calls the provider.
@@ -68,8 +98,12 @@ func ExcludeDeepSeekKey(cmd *exec.Cmd) {
 }
 
 func startBM25(ctx context.Context, cmd *exec.Cmd, timeout time.Duration) (*BM25, error) {
+	return startPythonRetriever(ctx, "bm25", cmd, timeout)
+}
+
+func startPythonRetriever(ctx context.Context, method string, cmd *exec.Cmd, timeout time.Duration) (*PythonRetriever, error) {
 	if timeout <= 0 {
-		return nil, errors.New("BM25 timeout must be positive")
+		return nil, errors.New("retrieval timeout must be positive")
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -88,18 +122,18 @@ func startBM25(ctx context.Context, cmd *exec.Cmd, timeout time.Duration) (*BM25
 	if err := cmd.Start(); err != nil {
 		input.Close()
 		output.Close()
-		return nil, fmt.Errorf("start BM25 worker: %w", err)
+		return nil, fmt.Errorf("start %s worker: %w", method, err)
 	}
-	b := &BM25{cmd: cmd, input: input, output: bufio.NewReader(output), timeout: timeout}
+	b := &PythonRetriever{method: method, cmd: cmd, input: input, output: bufio.NewReader(output), timeout: timeout}
 	var ready struct {
 		Status string `json:"status"`
 	}
 	if err := b.exchange(ctx, nil, &ready); err != nil {
-		return nil, fmt.Errorf("initialize BM25 worker: %w", err)
+		return nil, fmt.Errorf("initialize %s worker: %w", method, err)
 	}
 	if ready.Status != "ready" {
 		b.abort()
-		return nil, fmt.Errorf("initialize BM25 worker: expected ready, received %q", ready.Status)
+		return nil, fmt.Errorf("initialize %s worker: expected ready, received %q", method, ready.Status)
 	}
 	return b, nil
 }
@@ -127,30 +161,30 @@ type bm25Response struct {
 	Latency   *float64     `json:"retrieval_latency_ms"`
 }
 
-func (b *BM25) Retrieve(ctx context.Context, query string, topK int) ([]string, error) {
+func (b *PythonRetriever) Retrieve(ctx context.Context, query string, topK int) ([]string, error) {
 	return b.retrieve(ctx, bm25Request{Query: query, TopK: topK})
 }
 
-func (b *BM25) RetrieveWindow(ctx context.Context, query string, history []Message, topK int) ([]string, error) {
+func (b *PythonRetriever) RetrieveWindow(ctx context.Context, query string, history []Message, topK int) ([]string, error) {
 	if history == nil {
 		history = []Message{}
 	}
 	return b.retrieve(ctx, bm25Request{Query: query, TopK: topK, Strategy: "fixed_window", History: &history})
 }
 
-func (b *BM25) retrieve(ctx context.Context, req bm25Request) ([]string, error) {
+func (b *PythonRetriever) retrieve(ctx context.Context, req bm25Request) ([]string, error) {
 	b.audit = nil
 	b.sequence++
 	req.ID = strconv.FormatUint(b.sequence, 10)
-	req.Method = "bm25"
+	req.Method = b.method
 	var response bm25Response
 	started := time.Now()
 	if err := b.exchange(ctx, &req, &response); err != nil {
-		return nil, fmt.Errorf("BM25 request %s: %w", req.ID, err)
+		return nil, fmt.Errorf("%s request %s: %w", b.method, req.ID, err)
 	}
 	if err := response.validate(req, b.poolSize); err != nil {
 		b.abort()
-		return nil, fmt.Errorf("invalid BM25 response to %s: %w", req.ID, err)
+		return nil, fmt.Errorf("invalid %s response to %s: %w", b.method, req.ID, err)
 	}
 	if response.Error != nil {
 		return nil, response.Error
@@ -180,7 +214,13 @@ func (r bm25Response) validate(req bm25Request, knownPoolSize int) error {
 	if err := validateRanking(r.IDs, req.TopK); err != nil {
 		return err
 	}
-	if r.Pool <= 0 || len(r.IDs) != min(r.Pool, req.TopK) {
+	// B's RRF pool is the union of up to 100 positive BM25 matches and
+	// min(100, pool) E5 candidates. It can be smaller than a large top_k.
+	lower, upper := min(r.Pool, req.TopK), min(r.Pool, req.TopK)
+	if req.Method == "rrf" {
+		lower, upper = min(lower, 100), min(upper, 200)
+	}
+	if r.Pool <= 0 || len(r.IDs) < lower || len(r.IDs) > upper {
 		return errors.New("ranking length disagrees with top_k and pool_size")
 	}
 	if knownPoolSize != 0 && r.Pool != knownPoolSize {
@@ -201,9 +241,9 @@ func (r bm25Response) validate(req bm25Request, knownPoolSize int) error {
 
 // Bound both writes and reads. Once an exchange fails, subsequent queries
 // cannot safely share this stream: a late reply could belong to the old query.
-func (b *BM25) exchange(ctx context.Context, request *bm25Request, reply any) error {
+func (b *PythonRetriever) exchange(ctx context.Context, request *bm25Request, reply any) error {
 	if b.closed {
-		return errors.New("BM25 worker is closed")
+		return errors.New("retrieval worker is closed")
 	}
 	ctx, cancel := context.WithTimeout(ctx, b.timeout)
 	defer cancel()
@@ -241,7 +281,7 @@ func (b *BM25) exchange(ctx context.Context, request *bm25Request, reply any) er
 	}
 }
 
-func (b *BM25) abort() {
+func (b *PythonRetriever) abort() {
 	b.closed = true
 	b.cmd.Process.Kill()
 	b.input.Close()
@@ -250,7 +290,7 @@ func (b *BM25) abort() {
 
 // Close sends EOF and waits for a clean worker exit. An unresponsive worker is
 // killed and reaped before the caller publishes a completion summary.
-func (b *BM25) Close() error {
+func (b *PythonRetriever) Close() error {
 	if b.closed {
 		return nil
 	}
@@ -266,6 +306,6 @@ func (b *BM25) Close() error {
 	case <-t.C:
 		b.cmd.Process.Kill()
 		<-waited
-		return errors.New("timed out closing BM25 worker")
+		return errors.New("timed out closing retrieval worker")
 	}
 }

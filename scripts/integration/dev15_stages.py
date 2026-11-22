@@ -51,30 +51,31 @@ def _records(path):
 
 
 def _validate_runner(output_dir, cases, run_id, retrieval_repo, model_dir, candidates, identity,
-                     *, strategy="query_only", expected_count=15, verify_paths=True):
+                     *, strategy="query_only", method="bm25", expected_count=15, verify_paths=True):
     predictions, audit, config_path = [output_dir / filename for filename in RUNNER_FILES]
     config = json.loads(config_path.read_text(encoding="utf-8"))
     _require_fields(config, {
-        "schema_version": 1, "run_id": run_id, "strategy": strategy, "method": "bm25",
+        "schema_version": 1, "run_id": run_id, "strategy": strategy, "method": method,
         "top_k": 20, "simulated": False, "input_sha256": identity["cases_sha256"],
         "status": "completed", "total": expected_count,
         "succeeded": expected_count, "failed": 0,
     }, config_path.name)
-    _require_fields(config.get("bm25"), {
+    backend_key = "bm25" if method == "bm25" else "retrieval"
+    _require_fields(config.get(backend_key), {
         "candidates_sha256": identity["candidate_sha256"], "retrieval_code_dirty": False,
         "retrieval_revision": identity["retrieval_commit"], "tokenizer_files_sha256": identity["tokenizer_sha256"],
-    }, "run_config.json.bm25")
+    }, f"run_config.json.{backend_key}")
     if verify_paths:
         _require_fields(config, {"input_file": str(cases)}, config_path.name)
-        _require_fields(config["bm25"], {
+        _require_fields(config[backend_key], {
             "python": sys.executable, "retrieval_repo": str(retrieval_repo),
             "candidates": str(candidates), "model_dir": str(model_dir),
-        }, "run_config.json.bm25")
+        }, f"run_config.json.{backend_key}")
 
     expected_ids = {case["case_id"] for case in _records(cases)}
     for path, required in (
         (predictions, {"status": "success", "schema_version": "1.0", "run_id": run_id,
-                       "method": "bm25", "strategy": strategy}),
+                       "method": method, "strategy": strategy}),
         (audit, {"status": "success", "pool_size": identity["candidate_count"]}),
     ):
         remaining = expected_ids.copy()
@@ -109,7 +110,7 @@ def run_runner(root, output_dir, run_id, retrieval_repo, model_dir, candidates, 
 
 
 def score_predictions(root, output_dir, run_id, candidates, *, cases=None, strategy="query_only",
-                      expected_count=15):
+                      method="bm25", expected_count=15):
     """Run the pinned evaluator and retain its unmodified report, even on failure."""
     report_path = output_dir / "evaluation.json"
     try:
@@ -122,7 +123,7 @@ def score_predictions(root, output_dir, run_id, candidates, *, cases=None, strat
         report = json.loads(report_path.read_text(encoding="utf-8"))
         _require_fields(report, {"schema_version": "1.0", "complete": True, "incomplete_policy": "error",
                                  "validation_errors": []}, "evaluation.json")
-        _require_fields(report.get("run"), {"run_id": run_id, "strategy": strategy, "method": "bm25"},
+        _require_fields(report.get("run"), {"run_id": run_id, "strategy": strategy, "method": method},
                         "evaluation.run")
         _require_fields(report.get("counts"), {"expected": expected_count, "predictions_received": expected_count,
                         "success": expected_count,

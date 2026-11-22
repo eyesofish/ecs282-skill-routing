@@ -15,6 +15,32 @@ import (
 	"time"
 )
 
+func TestRRFTopKUsesFiniteFusionUnion(t *testing.T) {
+	text, truncated, latency := "text", false, 0.5
+	for _, tc := range []struct {
+		method               string
+		topK, pool, returned int
+		valid                bool
+	}{
+		{"rrf", 20, 1000, 20, true}, {"rrf", 20, 1000, 19, false},
+		{"rrf", 150, 1000, 100, true}, {"rrf", 150, 1000, 150, true}, {"rrf", 150, 1000, 99, false},
+		{"rrf", 250, 1000, 161, true}, {"rrf", 250, 1000, 200, true}, {"rrf", 250, 1000, 201, false},
+		{"rrf", 250, 75, 75, true}, {"rrf", 250, 75, 74, false},
+		{"e5", 250, 1000, 200, false}, {"bm25", 250, 1000, 200, false},
+	} {
+		ids := make([]string, tc.returned)
+		for i := range ids {
+			ids[i] = fmt.Sprint(i)
+		}
+		response := bm25Response{ID: "1", Status: "ok", IDs: ids, Pool: tc.pool,
+			Effective: &text, Before: 8, After: 8, Truncated: &truncated, Latency: &latency}
+		err := response.validate(bm25Request{ID: "1", Method: tc.method, TopK: tc.topK}, 0)
+		if (err == nil) != tc.valid {
+			t.Errorf("%+v: %v", tc, err)
+		}
+	}
+}
+
 // Use the test binary as the peer to exercise real pipes and process cleanup
 // on both Windows and Unix without downloading a tokenizer for every test.
 func TestBM25WorkerHelper(t *testing.T) {

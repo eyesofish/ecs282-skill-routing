@@ -4,11 +4,12 @@ import json
 from pathlib import Path
 
 
-def _ranking_problem(row: dict, pool_ids: set[str], side: str, run_id: str, strategy: str) -> str | None:
+def _ranking_problem(row: dict, pool_ids: set[str], side: str, run_id: str, strategy: str,
+                     method: str = "bm25") -> str | None:
     fields = {"case_id", "ranked_skill_ids"}
     if side == "runner":
         identity = {
-            "schema_version": "1.0", "run_id": run_id, "strategy": strategy, "method": "bm25",
+            "schema_version": "1.0", "run_id": run_id, "strategy": strategy, "method": method,
         }
         for name, value in identity.items():
             if row.get(name) != value:
