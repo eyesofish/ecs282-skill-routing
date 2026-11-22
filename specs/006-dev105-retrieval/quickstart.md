@@ -26,7 +26,7 @@ python scripts/integration/dev105_cache.py --retrieval-repo ../bm25-retrieval --
 python scripts/integration/run_dev105_matrix.py --retrieval-repo ../bm25-retrieval --model-dir ../bm25-assets/model --candidates ../bm25-assets/candidates.jsonl --cache-dir ../bm25-assets/full-e5 --output-dir ../bm25-runs/dev105-matrix-first
 ```
 
-使用新的输出目录。命令默认读取本分支的 `specs/005-fixed-window-bm25/dev-replay`。每种方法都通过 Go 运行器重新检索，传给检索器的是保存的改写原文。Fixed Window 的 256-token 预算包含 E5 查询前缀和特殊 tokens；原文与 B 规范化后的生效文本均可在审计中查阅。[窗口规则](../005-fixed-window-bm25/quickstart.md)
+使用新的输出目录。命令默认读取本分支的 `specs/005-fixed-window-bm25/dev-replay`。每种方法都通过 Go 运行器重新检索，改写组传给检索器的是保存的改写原文。Fixed Window 的 256-token 预算包含 E5 查询前缀和特殊 tokens。原文与 B 规范化后的生效文本均可在审计中查阅。[窗口规则](../005-fixed-window-bm25/quickstart.md) · [本轮实测](validation.md)
 
 | 输出目录内的路径 | 核验内容 |
 | --- | --- |
