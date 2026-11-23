@@ -25,7 +25,7 @@ python scripts/integration/run_cohort_matrix.py --cohort dev --cases data/stage2
 python scripts/integration/run_cohort_matrix.py --cohort main --cases ../frozen/main-cases.jsonl --live-rewrites --retrieval-repo ../bm25-retrieval --model-dir ../bm25-assets/model --candidates ../bm25-assets/candidates.jsonl --cache-dir ../bm25-assets/full-e5 --output-dir ../runs/main-first
 ```
 
-诊断集沿用 A 的 `dependent-no-history` 和 `dependent-related-500/2000/4000` 条件命名。保留两个案例文件各自的摘要，分别将预测交给 A 评分。
+诊断集沿用 A 的 `dependent-no-history` 和 `dependent-related-500/2000/4000` 条件命名。保留两个案例文件各自的摘要，分别将预测交给 A 评分。生成诊断集配对表前，A 的[分析脚本](../../src/analysis/analyze_runs.py)还需要识别 `dependent-no-history` 基线和带 `dependent-` 前缀的长度条件。
 
 ## 复跑与交付
 

@@ -72,7 +72,8 @@ def verify_rewrites(folder, queries):
     # validate_cell checks the audit ID set and uniqueness before this comparison.
     for row in _records(folder / "runner/query-audit.jsonl"):
         key = row["case_id"]
-        if row.get("rewrite", {}).get("query") != queries[key]:
+        rewrite = row.get("rewrite")
+        if not isinstance(rewrite, dict) or rewrite.get("query") != queries[key]:
             raise ValueError(f"{folder}: rewrite differs from the saved response for {key}")
 
 
