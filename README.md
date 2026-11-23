@@ -311,6 +311,7 @@ matches only, and keeps E5 zero/negative cosine candidates eligible by rank.
 | Original full-pool dev Query Only metrics and latency | [Full results](docs/person-b-full-results.md) |
 | RRF zero-score fix and Elasticsearch controlled comparison | [Issue #6](docs/issue6-rrf-comparison.md), [issue #7](docs/issue7-elasticsearch-comparison.md) |
 | Independent B review of C's PR #13 and #14 | [Review record](docs/reviews/person-b-pr13-pr14-review.md) |
+| Go E5/RRF, PR #16/#19 and startup diagnostics fix | [Dense/cohort review](docs/reviews/person-b-pr16-pr19-review.md) |
 
 The complete 79,141 × 768 E5 cache was built, checked and reused in a fresh
 process. Models, dependencies, candidate data and vector caches must be

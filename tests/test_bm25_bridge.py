@@ -68,6 +68,39 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(result.stderr.count("library diagnostic"), 2)
         self.assertIn("library import", result.stderr)
 
+    def test_initialization_error_is_printed_before_protocol_eof(self):
+        with tempfile.TemporaryDirectory() as directory:
+            package = Path(directory) / "skill_retrieval"
+            package.mkdir()
+            (package / "__init__.py").touch()
+            (package / "api.py").write_text(textwrap.dedent("""
+                import sys
+                import time
+                def delayed_hook(kind, value, tb):
+                    time.sleep(1)
+                    sys.__excepthook__(kind, value, tb)
+                sys.excepthook = delayed_hook
+                class SkillSearch:
+                    @classmethod
+                    def from_paths(cls, **kwargs):
+                        raise RuntimeError("cache identity mismatch: startup-regression")
+            """), encoding="utf-8")
+            process = subprocess.Popen(
+                [sys.executable, "-B", "-u", "-X", "utf8", "-c", BRIDGE.read_text(encoding="utf-8"),
+                 "--retrieval-repo", directory, "--candidates", "unused", "--model-dir", "unused"],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, encoding="utf-8",
+            )
+            # Match Go's EOF -> abort behavior; the root cause must already be
+            # in stderr before closing the protocol allows the caller to kill.
+            try:
+                self.assertEqual(process.stdout.readline(), "")
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                _, error = process.communicate(timeout=5)
+            self.assertIn("cache identity mismatch: startup-regression", error)
+
     def test_missing_selected_checkout_fails_before_ready(self):
         with tempfile.TemporaryDirectory() as directory:
             # An unrelated importable copy must not substitute for the selected checkout.

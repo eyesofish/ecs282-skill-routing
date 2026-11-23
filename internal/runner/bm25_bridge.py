@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import traceback
 
 
 TOKENIZER_REVISION = "d128750597153bb5987e10b1c3493a34e5a4502a"
@@ -50,7 +51,13 @@ def main():
     # Protect the protocol from both print() and native libraries writing to fd 1.
     with os.fdopen(os.dup(sys.stdout.fileno()), "w", encoding="utf-8", newline="\n") as protocol:
         os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
-        serve(args, protocol)
+        try:
+            serve(args, protocol)
+        except Exception:
+            # Go aborts the worker immediately after protocol EOF. Emit the
+            # root cause while the protocol is still open, before unwinding.
+            traceback.print_exc(file=sys.stderr)
+            raise SystemExit(1) from None
 
 
 if __name__ == "__main__":

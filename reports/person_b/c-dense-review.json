@@ -1,0 +1,438 @@
+{
+  "review_date_pacific": "2026-11-22",
+  "scope": "Independent dev-only full-pool C dense/replay/cohort review; not formal history or test results",
+  "commits": {
+    "pr16": "a5523d0f1ac8b4042b271b6af271cfcc4b43f8c5",
+    "pr19": "8b9e883a2e41340785ed20072548000e31577dfc",
+    "pr16_retrieval": "e37ffff7a6b27c256b023fd8f1659e0f7fb5248e",
+    "pr19_retrieval": "b3264f56bee20537396282cdf2df6d1f2d12f3c2"
+  },
+  "candidate_count": 79141,
+  "candidate_sha256": "c687c3af83bd44c6923c7deb3cee9c0d6534181cd5fee39b4059364bee655357",
+  "model_revision": "d128750597153bb5987e10b1c3493a34e5a4502a",
+  "cases_sha256": "1348ed1264bef05befcc1ef05897cebece7b1bd0c3bdb9650e194ea8d23b58ac",
+  "tests": {
+    "pr16_python": {
+      "passed": 169,
+      "skipped": 0
+    },
+    "pr19_python": {
+      "passed": 178,
+      "skipped": 0
+    },
+    "pr16_go": "passed",
+    "pr19_go": "passed",
+    "shared_go_vet": "passed",
+    "shared_gofmt": "clean",
+    "proposal_python": {
+      "passed": 170,
+      "skipped": 0
+    },
+    "proposal_go": "passed",
+    "final_b_python311": {
+      "discovered": 190,
+      "passed": 183,
+      "skipped_real_e5": 7,
+      "real_e5_previously_verified_separately": 7
+    },
+    "final_b_go": "passed",
+    "final_b_go_vet": "passed",
+    "proposal_pr19_python": {
+      "passed": 179,
+      "skipped": 0
+    }
+  },
+  "runs": {
+    "16": {
+      "driver": "passed",
+      "checks": {
+        "status": "passed",
+        "prediction_files": 9,
+        "cases_per_file": 105,
+        "total_predictions": 945,
+        "compared_positions": 18900,
+        "candidate_count": 79141,
+        "new_paid_api_calls": 0,
+        "existing_full_cache_unchanged": true,
+        "driver_python": "3.11.18 (main, Nov 11 2026, 00:08:53) [Clang 23.1.3 ]",
+        "worker_python": "/Users/serena/Documents/282/.venv/bin/python",
+        "retrieval_commit": "e37ffff7a6b27c256b023fd8f1659e0f7fb5248e"
+      },
+      "cells": {
+        "bm25/query_only": {
+          "strict_counts": {
+            "expected": 105,
+            "predictions_received": 105,
+            "success": 105,
+            "error": 0,
+            "missing": 0,
+            "invalid": 0,
+            "unexpected": 0
+          },
+          "parity": {
+            "status": "passed",
+            "compared_cases": 105,
+            "compared_positions": 2100,
+            "mismatch_count": 0
+          }
+        },
+        "bm25/fixed_window": {
+          "strict_counts": {
+            "expected": 105,
+            "predictions_received": 105,
+            "success": 105,
+            "error": 0,
+            "missing": 0,
+            "invalid": 0,
+            "unexpected": 0
+          },
+          "parity": {
+            "status": "passed",
+            "compared_cases": 105,
+            "compared_positions": 2100,
+            "mismatch_count": 0
+          }
+        },
+        "bm25/query_rewriting": {
+          "strict_counts": {
+            "expected": 105,
+            "predictions_received": 105,
+            "success": 105,
+            "error": 0,
+            "missing": 0,
+            "invalid": 0,
+            "unexpected": 0
+          },
+          "parity": {
+            "status": "passed",
+            "compared_cases": 105,
+            "compared_positions": 2100,
+            "mismatch_count": 0
+          }
+        },
+        "e5/query_only": {
+          "strict_counts": {
+            "expected": 105,
+            "predictions_received": 105,
+            "success": 105,
+            "error": 0,
+            "missing": 0,
+            "invalid": 0,
+            "unexpected": 0
+          },
+          "parity": {
+            "status": "passed",
+            "compared_cases": 105,
+            "compared_positions": 2100,
+            "mismatch_count": 0
+          }
+        },
+        "e5/fixed_window": {
+          "strict_counts": {
+            "expected": 105,
+            "predictions_received": 105,
+            "success": 105,
+            "error": 0,
+            "missing": 0,
+            "invalid": 0,
+            "unexpected": 0
+          },
+          "parity": {
+            "status": "passed",
+            "compared_cases": 105,
+            "compared_positions": 2100,
+            "mismatch_count": 0
+          }
+        },
+        "e5/query_rewriting": {
+          "strict_counts": {
+            "expected": 105,
+            "predictions_received": 105,
+            "success": 105,
+            "error": 0,
+            "missing": 0,
+            "invalid": 0,
+            "unexpected": 0
+          },
+          "parity": {
+            "status": "passed",
+            "compared_cases": 105,
+            "compared_positions": 2100,
+            "mismatch_count": 0
+          }
+        },
+        "rrf/query_only": {
+          "strict_counts": {
+            "expected": 105,
+            "predictions_received": 105,
+            "success": 105,
+            "error": 0,
+            "missing": 0,
+            "invalid": 0,
+            "unexpected": 0
+          },
+          "parity": {
+            "status": "passed",
+            "compared_cases": 105,
+            "compared_positions": 2100,
+            "mismatch_count": 0
+          }
+        },
+        "rrf/fixed_window": {
+          "strict_counts": {
+            "expected": 105,
+            "predictions_received": 105,
+            "success": 105,
+            "error": 0,
+            "missing": 0,
+            "invalid": 0,
+            "unexpected": 0
+          },
+          "parity": {
+            "status": "passed",
+            "compared_cases": 105,
+            "compared_positions": 2100,
+            "mismatch_count": 0
+          }
+        },
+        "rrf/query_rewriting": {
+          "strict_counts": {
+            "expected": 105,
+            "predictions_received": 105,
+            "success": 105,
+            "error": 0,
+            "missing": 0,
+            "invalid": 0,
+            "unexpected": 0
+          },
+          "parity": {
+            "status": "passed",
+            "compared_cases": 105,
+            "compared_positions": 2100,
+            "mismatch_count": 0
+          }
+        }
+      }
+    },
+    "19": {
+      "driver": "passed",
+      "checks": {
+        "status": "passed",
+        "prediction_files": 9,
+        "cases_per_file": 105,
+        "total_predictions": 945,
+        "compared_positions": 18900,
+        "candidate_count": 79141,
+        "new_paid_api_calls": 0,
+        "existing_full_cache_unchanged": true,
+        "driver_python": "3.11.18 (main, Nov 11 2026, 00:08:53) [Clang 23.1.3 ]",
+        "worker_python": "/Users/serena/Documents/282/.venv/bin/python",
+        "retrieval_commit": "b3264f56bee20537396282cdf2df6d1f2d12f3c2"
+      },
+      "cells": {
+        "bm25/query_only": {
+          "strict_counts": {
+            "expected": 105,
+            "predictions_received": 105,
+            "success": 105,
+            "error": 0,
+            "missing": 0,
+            "invalid": 0,
+            "unexpected": 0
+          },
+          "parity": {
+            "status": "passed",
+            "compared_cases": 105,
+            "compared_positions": 2100,
+            "mismatch_count": 0
+          }
+        },
+        "bm25/fixed_window": {
+          "strict_counts": {
+            "expected": 105,
+            "predictions_received": 105,
+            "success": 105,
+            "error": 0,
+            "missing": 0,
+            "invalid": 0,
+            "unexpected": 0
+          },
+          "parity": {
+            "status": "passed",
+            "compared_cases": 105,
+            "compared_positions": 2100,
+            "mismatch_count": 0
+          }
+        },
+        "bm25/query_rewriting": {
+          "strict_counts": {
+            "expected": 105,
+            "predictions_received": 105,
+            "success": 105,
+            "error": 0,
+            "missing": 0,
+            "invalid": 0,
+            "unexpected": 0
+          },
+          "parity": {
+            "status": "passed",
+            "compared_cases": 105,
+            "compared_positions": 2100,
+            "mismatch_count": 0
+          }
+        },
+        "e5/query_only": {
+          "strict_counts": {
+            "expected": 105,
+            "predictions_received": 105,
+            "success": 105,
+            "error": 0,
+            "missing": 0,
+            "invalid": 0,
+            "unexpected": 0
+          },
+          "parity": {
+            "status": "passed",
+            "compared_cases": 105,
+            "compared_positions": 2100,
+            "mismatch_count": 0
+          }
+        },
+        "e5/fixed_window": {
+          "strict_counts": {
+            "expected": 105,
+            "predictions_received": 105,
+            "success": 105,
+            "error": 0,
+            "missing": 0,
+            "invalid": 0,
+            "unexpected": 0
+          },
+          "parity": {
+            "status": "passed",
+            "compared_cases": 105,
+            "compared_positions": 2100,
+            "mismatch_count": 0
+          }
+        },
+        "e5/query_rewriting": {
+          "strict_counts": {
+            "expected": 105,
+            "predictions_received": 105,
+            "success": 105,
+            "error": 0,
+            "missing": 0,
+            "invalid": 0,
+            "unexpected": 0
+          },
+          "parity": {
+            "status": "passed",
+            "compared_cases": 105,
+            "compared_positions": 2100,
+            "mismatch_count": 0
+          }
+        },
+        "rrf/query_only": {
+          "strict_counts": {
+            "expected": 105,
+            "predictions_received": 105,
+            "success": 105,
+            "error": 0,
+            "missing": 0,
+            "invalid": 0,
+            "unexpected": 0
+          },
+          "parity": {
+            "status": "passed",
+            "compared_cases": 105,
+            "compared_positions": 2100,
+            "mismatch_count": 0
+          }
+        },
+        "rrf/fixed_window": {
+          "strict_counts": {
+            "expected": 105,
+            "predictions_received": 105,
+            "success": 105,
+            "error": 0,
+            "missing": 0,
+            "invalid": 0,
+            "unexpected": 0
+          },
+          "parity": {
+            "status": "passed",
+            "compared_cases": 105,
+            "compared_positions": 2100,
+            "mismatch_count": 0
+          }
+        },
+        "rrf/query_rewriting": {
+          "strict_counts": {
+            "expected": 105,
+            "predictions_received": 105,
+            "success": 105,
+            "error": 0,
+            "missing": 0,
+            "invalid": 0,
+            "unexpected": 0
+          },
+          "parity": {
+            "status": "passed",
+            "compared_cases": 105,
+            "compared_positions": 2100,
+            "mismatch_count": 0
+          }
+        }
+      }
+    }
+  },
+  "matching_predictions_between_drivers": 945,
+  "new_paid_api_calls": 0,
+  "findings": [
+    {
+      "id": "C-STARTUP-EOF",
+      "priority": "P2",
+      "owner": "C",
+      "pre_existing_in_main": true,
+      "summary": "Protocol EOF may cause Go to kill the worker before Python prints the cache failure root cause. Invalid caches are still rejected.",
+      "production_negative_cases": {
+        "wrong_ID_fingerprint": {
+          "exit_code": 1,
+          "rejected": true,
+          "diagnostic_visible": true
+        },
+        "empty_vector_matrix": {
+          "exit_code": 1,
+          "rejected": true,
+          "diagnostic_visible": false
+        }
+      },
+      "regression_before": "failed as expected",
+      "proposal_only": false,
+      "patch": "docs/reviews/patches/pr16-startup-diagnostics.patch",
+      "patched_real_cache_checks": {
+        "identity": {
+          "status": "passed",
+          "returncode": 1,
+          "rejected_by_B": true,
+          "completed_report_published": false,
+          "auto_rebuild": false
+        },
+        "matrix": {
+          "status": "passed",
+          "returncode": 1,
+          "rejected_by_B": true,
+          "completed_report_published": false,
+          "auto_rebuild": false
+        }
+      },
+      "disposition": "fixed in B integration branch; C remote branches unchanged"
+    }
+  ],
+  "limitations": [
+    "Coordinator uses Python 3.11; model workers use the existing Python 3.9 environment. Drivers use an explicit worker-path override and an independent direct-B RPC reference adapter.",
+    "C remote branches are unchanged. The equivalent startup diagnostic fix and regression are included in B; an attachment applies to the pinned C branches.",
+    "No live DeepSeek calls, no formal-history generation, no retrieval on formal test cases.",
+    "A issue #11 and diagnostic paired-analysis support remain external dependencies."
+  ]
+}

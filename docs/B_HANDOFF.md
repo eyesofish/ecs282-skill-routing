@@ -10,7 +10,12 @@ Current integration review (2026-11-22, Pacific time): main / C PR #13 at
 `5b5b6541e611001403f4fcaeccd522c47c6f7a15`; C's frozen B dependency at
 `e37ffff7a6b27c256b023fd8f1659e0f7fb5248e`. Main's existing A/C files are
 retained in this branch. PR #14 was reviewed in an isolated checkout and is
-not included here. See [the independent review](reviews/person-b-pr13-pr14-review.md).
+not included here. See [the first independent review](reviews/person-b-pr13-pr14-review.md).
+The follow-up [dense/cohort review](reviews/person-b-pr16-pr19-review.md) now
+also verifies PR #16 `a5523d0` and PR #19 `8b9e883`: each has nine real Go runs,
+945 dev predictions and 18,900 positions identical to direct B calls. Those
+C feature branches remain separate. The only C-code correction in this B
+integration PR preserves startup failure diagnostics, with a regression test.
 
 The original B baseline and #6/#7 controlled experiments deliberately retain
 their historical pins: A `5b8d18727e4a0f7bd909c9c8f086f26305a8467b` and
@@ -72,8 +77,10 @@ lifecycle/timeout and Go error handling. **Real Go → Python BM25 invocation is
 now independently verified**: PR #13 Query Only matched all 300 positions on
 15 dev cases; PR #14 Query Only and Fixed Window each passed 105/105 cases.
 Replaying C's saved rewrites through B reproduced all 2,100 positions. This
-review made no paid API calls. It does not validate Go E5/RRF; C's newer PR #16
-is outside the reviewed scope.
+review made no paid API calls. The follow-up review additionally verifies
+real Go E5/RRF and frozen rewrites on all 105 provisional dev cases for both
+PR #16 and #19. A pre-existing startup-error traceback race was reproduced,
+fixed in this integration branch and validated with real rejected caches.
 Initialization failures raise clearly; they do not silently build a new
 cache or downgrade retrieval methods. Unsupported/uninitialized methods,
 blank queries, invalid top_k and empty pools give explicit request errors;
@@ -188,8 +195,11 @@ evaluator at `e377ece` and validates coverage and rankings independently.
 
 Remaining external work: A's issue #11 must freeze the formal history
 configuration/data. C's 105 v3.3 cases and saved rewrites are development
-artifacts, not final experiment evidence. C owns PR #14's merge and the newer
-#15 / PR #16 E5/RRF integration, which this review has not validated. B has
+artifacts, not final experiment evidence. C owns the stacked #14 / #16 / #19
+branches and their merge process. All currently available retrieval paths
+have been independently validated; C can synchronize the small diagnostic
+fix included here. A/C still need diagnostic-condition support in paired
+analysis. B has
 not generated formal histories, fabricated rewrites or called paid APIs.
 
 Actual full-data results and passed checks are recorded in
@@ -201,9 +211,14 @@ Actual full-data results and passed checks are recorded in
 32 tests passed without skips at the original delivery; #6/#7 raised this to
 38, and PR #10 raised B's current total to **47 passing tests, no skips**
 (40 model-free plus 7 actual E5). After synchronizing main, the combined
-Python 3.11 suite passed 182 tests and skipped only the 7 E5 tests; those 7
+Python 3.11 suite initially passed 182 tests and skipped only the 7 E5 tests; those 7
 passed separately in the existing Python 3.9 model environment. PR #13's
 142 and PR #14's 159 Python tests, both Go suites and `go vet` also passed.
+The follow-up passed PR #16's 169 and PR #19's 178 Python tests and both Go
+suites. After the diagnostic regression, the final integrated suite has
+183 passes plus those 7 environment-gated E5 skips (190 discovered); Go
+tests and vet pass. The original B model suite remains 47/47 at the same
+retrieval package source version.
 See the review for the exact split environments and reproduction commands.
 The complete 79,141 x 768 matrix passed finite/normalization checks and
 five-row re-encoding alignment QA; fresh-process load and build-command reuse
