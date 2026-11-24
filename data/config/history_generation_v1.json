@@ -69,7 +69,7 @@
       "history_types": [
         "related"
       ],
-      "status": "proposed condition matrix (No History + Related 500/2,000/4,000); awaiting team confirmation",
+      "status": "confirmed with Person C in issue #11 (2026-11-23): No History + Related 500/2,000/4,000 = 80 cases",
       "placement": "removed details are spread over the earliest user turns, at most 3 details and 30 words per turn, matched ignoring case, quotes, and backticks"
     }
   }

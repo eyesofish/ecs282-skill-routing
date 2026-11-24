@@ -31,9 +31,14 @@ tasks.
      --output-csv reports/test/per_case.csv
    ```
 
-Run the analysis separately for the 420 main cases and the 20 dependent
-requests. The proposal reports the two sets separately, and they have
-different case files.
+Run the analysis separately for the 420 main cases and the 80 dependent
+cases (20 requests x `dependent-no-history` and `dependent-related-500/2000/4000`,
+agreed with C in issue #11). The proposal reports the two sets separately, and
+they have different case files. In the dependent file every history condition
+is compared with `dependent-no-history`, the underspecified request without
+history; each `versus_no_history` row names its baseline in
+`baseline_condition_id`. A case file that mixes main and dependent conditions
+is rejected, because it has no single baseline.
 
 ## What It Computes
 

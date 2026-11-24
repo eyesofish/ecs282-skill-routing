@@ -98,12 +98,12 @@ configuration is frozen.
 
 ## Still Open
 
-- **Condition matrix (team decision).** The proposal fixes that every
-  nonempty history contains the removed details and that No History shows what
-  happens without them. It does not fix which lengths and history types to
-  run. Default proposal: No History plus Related 500/2,000/4,000 = 80 cases.
-  Unrelated histories cannot contain the details by definition, so they would
-  need a mixed design (unrelated discussion with the details stated once).
+- **Condition matrix (decided 2026-11-23, issue #11).** No History plus
+  Related 500/2,000/4,000 = 80 cases (60 generated histories), confirmed by
+  Person C. Unrelated histories are not used: they cannot contain the details
+  by definition. The 80 cases are delivered separately from the 420 main cases,
+  with their generation config and case-file SHA-256, and analyzed with
+  `dependent-no-history` as the baseline.
 - **Histories.** v3.4 adds `--dependent-requests` to
   `scripts/data/generate_histories.py`. The removed details become required
   facts: they are split into groups (at most 3 details and 30 words per turn),
@@ -111,6 +111,6 @@ configuration is frozen.
   finished history are checked for them (case, quotes, and backticks are
   ignored). The metadata records which message holds each group. Only Related
   histories are planned (`implementation_decisions.dependent_histories`,
-  awaiting team confirmation). These 20 requests are test tasks, so their
+  confirmed by C in issue #11). These 20 requests are test tasks, so their
   histories must not be used to tune the generator; test the option on dev
   tasks first.
