@@ -12,7 +12,7 @@ from pathlib import Path
 from scripts.data.history_tokenization import accepted_token_range
 
 
-ACTIVE_CONFIG_ID = "history-generation-v3.4"
+ACTIVE_CONFIG_ID = "history-generation-v3.5"
 EXPECTED_TARGETS = [500, 2000, 4000]
 EXPECTED_CASES = 420
 REQUIRED_TURN_PLACEHOLDERS = {

@@ -259,10 +259,51 @@ class GenerateHistoriesTest(unittest.TestCase):
         # "rejected", which the model answered in v3.3 ("here's a revised draft").
         feedback = model.prompts[0].split("Avoid this problem:", 1)[1]
         self.assertIn("Output only the message text itself", feedback)
+        # v3.5: v3.4 dropped the request to write something new, and rewrites
+        # failed 4 times in a row more often (2026-11-20 smoke run).
+        self.assertIn("Write a new message that fixes this", feedback)
         self.assertNotIn("draft", feedback)
         joined = " ".join(m["content"] for m in record["history"])
         self.assertNotIn("返回", joined)
         self.assertNotIn("```", joined)
+
+    def test_rejected_drafts_are_logged_with_reasons(self) -> None:
+        """v3.5: the 2026-11-20 smoke run failed and the rejected text was lost."""
+        model = FakeModel()
+        calls = 0
+
+        def flaky(prompt: str, max_new_tokens: int, *_seed: object) -> str:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                return "Here it is.\n```python\nprint(1)\n```"
+            return model(prompt, max_new_tokens)
+
+        drafts: list[dict] = []
+        record = generate_one(
+            self.job("a__related-500__v1"), TEMPLATE, SKELETON, WhitespaceTokenizer(),
+            flaky, GENERATION, tolerance=0.05, max_history_attempts=1, draft_log=drafts,
+        )
+        self.assertEqual(record["status"], "success")
+        self.assertEqual(len(drafts), record["rejected_turn_drafts"])
+        first = drafts[0]
+        self.assertEqual(first["case_id"], "a__related-500__v1")
+        self.assertEqual(first["history_attempt"], 1)
+        self.assertEqual((first["message_index"], first["speaker"], first["turn_attempt"]), (0, "user", 1))
+        self.assertTrue(first["reasons"])
+        self.assertIn("Here it is.", first["text"])
+        # Drafts never reach the checkpoint record or the cases.
+        self.assertNotIn("Here it is.", json.dumps(record))
+
+    def test_failed_history_still_logs_its_drafts(self) -> None:
+        drafts: list[dict] = []
+        record = generate_one(
+            self.job("a__related-500__v1"), TEMPLATE, SKELETON, WhitespaceTokenizer(),
+            lambda *_args: "```python\nx = 1\n```", GENERATION, tolerance=0.05,
+            max_history_attempts=2, draft_log=drafts,
+        )
+        self.assertEqual(record["status"], "error")
+        self.assertEqual({d["history_attempt"] for d in drafts}, {1, 2})
 
     def test_turn_that_keeps_failing_produces_error_record(self) -> None:
         record = generate_one(

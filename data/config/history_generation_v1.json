@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "config_id": "history-generation-v3.4",
+  "config_id": "history-generation-v3.5",
   "scope": "60 test tasks from data/splits/dev_test_split.json; prompts and parameters are tuned only on the 15 dev tasks",
   "proposal_requirements": {
     "history_types": [

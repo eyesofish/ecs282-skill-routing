@@ -59,7 +59,7 @@ from scripts.data.history_tokenization import (
 
 HISTORY_TYPES = ("related", "unrelated")
 TARGET_LENGTHS = (500, 2000, 4000)
-PROMPT_VERSION = "history-v3.4"
+PROMPT_VERSION = "history-v3.5"
 DEPENDENT_VARIANT = "dependent"
 # Required facts of a history-dependent request are spread over the earliest
 # user turns, at most this many facts and words per turn.
@@ -495,8 +495,11 @@ class TurnWriter:
         generate: GenerateText,
         settings: GenerationSettings,
         stats: Counter[str] | None = None,
+        draft_log: list[dict] | None = None,
     ):
         self.job = job
+        # Rejected drafts with their reasons, for Person A's diagnosis only.
+        self.draft_log = draft_log
         self.template = template
         self.tokenizer = tokenizer
         self.generate = generate
@@ -508,8 +511,26 @@ class TurnWriter:
     def rejected_drafts(self) -> int:
         return self.stats[REJECTED_DRAFTS_KEY]
 
-    def _reject(self, reasons: list[str]) -> None:
+    def _reject(
+        self,
+        reasons: list[str],
+        *,
+        text: str = "",
+        speaker: str = "",
+        message_index: int | None = None,
+        turn_attempt: int | None = None,
+    ) -> None:
         self.stats[REJECTED_DRAFTS_KEY] += 1
+        if self.draft_log is not None:
+            self.draft_log.append(
+                {
+                    "message_index": message_index,
+                    "speaker": speaker,
+                    "turn_attempt": turn_attempt,
+                    "reasons": list(reasons),
+                    "text": text,
+                }
+            )
         for reason in reasons:
             # Group variants such as "copied ... (e.g. 'x y z')" under one key.
             self.stats[re.split(r" \(e\.g\.|:|;", reason)[0]] += 1
@@ -557,6 +578,7 @@ class TurnWriter:
                     + ". Output only the message text itself, exactly as the "
                     + speaker
                     + " would send it in the chat. Do not comment on it or on these instructions."
+                    + " Write a new message that fixes this."
                 )
             # First attempt: greedy. Rewrites: seeded sampling, because a greedy
             # rewrite often repeated the rejected draft (v3.2 Kaggle run). The
@@ -574,7 +596,10 @@ class TurnWriter:
             text = fit_to_cap(cleaned, cap, self.tokenizer)
             if cleaned and not text:
                 reasons = [f"it was too long; stay under {max_words} words"]
-                self._reject(reasons)
+                self._reject(
+                    reasons, text=cleaned, speaker=speaker,
+                    message_index=len(history), turn_attempt=attempt + 1,
+                )
                 continue
             reasons = turn_issues(
                 text,
@@ -590,7 +615,10 @@ class TurnWriter:
                 reasons.append(f"it was too short; write about {target_words} words")
             if not reasons:
                 return text
-            self._reject(reasons)
+            self._reject(
+                reasons, text=text or cleaned or raw, speaker=speaker,
+                message_index=len(history), turn_attempt=attempt + 1,
+            )
         raise GenerationError(
             f"{speaker} turn failed {settings.max_turn_attempts} times: "
             + "; ".join(reasons)
@@ -607,9 +635,10 @@ def assemble_history(
     *,
     offset: int = 0,
     stats: Counter[str] | None = None,
+    draft_log: list[dict] | None = None,
 ) -> list[dict[str, str]]:
     """Build one history whose summed token count is inside [lower, upper]."""
-    writer = TurnWriter(job, template, tokenizer, generate, settings, stats)
+    writer = TurnWriter(job, template, tokenizer, generate, settings, stats, draft_log)
     history: list[dict[str, str]] = []
     counts: list[int] = []
     pair_minimum = settings.user_min + settings.assistant_min
@@ -711,6 +740,7 @@ def generate_one(
     tolerance: float,
     max_history_attempts: int,
     first_attempt: int = 1,
+    draft_log: list[dict] | None = None,
 ) -> dict:
     """Generate one history, retrying the whole history with a new rotation.
 
@@ -739,10 +769,11 @@ def generate_one(
         base_record["variant"] = job.variant
     last_attempt = first_attempt + max_history_attempts - 1
     for attempt in range(first_attempt, last_attempt + 1):
+        drafts: list[dict] | None = [] if draft_log is not None else None
         try:
             history = assemble_history(
                 job, template, skeleton, tokenizer, generate, settings,
-                offset=attempt - 1, stats=stats,
+                offset=attempt - 1, stats=stats, draft_log=drafts,
             )
             validate_history_structure(history)
             leakage = find_history_leakage(history, job.current_request)
@@ -758,6 +789,12 @@ def generate_one(
         except (GenerationError, HistoryValidationError, ValueError) as error:
             errors.append(str(error))
             continue
+        finally:
+            if draft_log is not None and drafts:
+                draft_log.extend(
+                    {"case_id": job.case_id, "history_attempt": attempt, **draft}
+                    for draft in drafts
+                )
         rejected_total = stats.pop(REJECTED_DRAFTS_KEY, 0)
         extra = (
             {"required_fact_message_index": required_fact_positions(history, job.required_facts)}
@@ -1001,6 +1038,12 @@ def parse_args() -> argparse.Namespace:
         help="generate histories for these history-dependent requests instead of "
         "the main matrix (e.g. data/stage2/history_dependent_requests.jsonl)",
     )
+    parser.add_argument(
+        "--rejected-drafts",
+        type=Path,
+        help="append every rejected turn draft with its reasons to this JSONL file "
+        "(Person A diagnosis only; never model input)",
+    )
     parser.add_argument("--task-limit", type=int)
     parser.add_argument("--task-offset", type=int, default=0)
     parser.add_argument("--retry-errors", action="store_true")
@@ -1119,6 +1162,7 @@ def main() -> int:
             print(f"[{index}/{len(jobs)}] generate {job.case_id}{note}", flush=True)
             backend.reset_peak_memory()
             started = time.perf_counter()
+            drafts: list[dict] | None = [] if args.rejected_drafts else None
             record = generate_one(
                 job,
                 template,
@@ -1129,7 +1173,13 @@ def main() -> int:
                 tolerance=decisions["length_tolerance_fraction"],
                 max_history_attempts=generation["max_history_attempts"],
                 first_attempt=first_attempt,
+                draft_log=drafts,
             )
+            if args.rejected_drafts and drafts:
+                args.rejected_drafts.parent.mkdir(parents=True, exist_ok=True)
+                with args.rejected_drafts.open("a", encoding="utf-8", newline="\n") as handle:
+                    for draft in drafts:
+                        handle.write(json.dumps({"config_id": config_id, **draft}, ensure_ascii=False) + "\n")
             peak_memory = backend.peak_memory_bytes()
             record.update(
                 {

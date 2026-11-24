@@ -75,8 +75,13 @@ rewrites are normal. If one reason dominates every history (for example,
 "too short" on every turn), stop the cell and fix the cause instead of letting
 it burn GPU time. That is how the v3 → v3.1 change was found.
 
-If a history ends with `status=error`, rerun the same cell. Errors are
-retried, and successes are skipped.
+If a history ends with `status=error`, the smoke cell no longer stops the
+notebook (since v3.5): it prints the last rejected drafts of each failed
+history, and the output ZIP still contains `smoke_v3_rejected_drafts.jsonl`
+with every rejected draft, its reasons, and its position. Read them before
+rerunning, so a systematic problem is fixed instead of retried. Rerunning the
+cell retries errors and skips successes. The rejected-drafts files are for
+Person A only and are never model input.
 
 ### Manual review of the smoke test (required)
 
@@ -107,7 +112,7 @@ Decision:
 - **All 12 pass** → go to Phase B (15-dev-task run).
 - **Some fail** → describe the pattern in the review file. Change the prompt,
   skeleton, or checks **on your computer**, bump `config_id` (for example to
-  `history-generation-v3.4`), and add a regression test for the failure. Then
+  `history-generation-v3.6`), and add a regression test for the failure. Then
   rebuild the bundle and rerun Phase A from a **new** checkpoint (delete the
   old `smoke_v3_*` files or use a new prefix).
 
