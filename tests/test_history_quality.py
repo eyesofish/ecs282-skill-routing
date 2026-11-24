@@ -192,6 +192,29 @@ class V34RulesTest(unittest.TestCase):
         found = issues(quoted, role="user", required_facts=required)
         self.assertFalse(any("copied wording" in issue or "exact phrases" in issue for issue in found), found)
 
+    def test_required_facts_match_whole_paths_and_numbers_only(self) -> None:
+        """PR #20 review: plain substring matching accepted longer paths and numbers."""
+        path = "/root/mass_report.json"
+        for text in (
+            "Write it to /root/mass_report.json.bak first.",   # file-name suffix
+            "Write it to /root/mass_report.json-old please.",
+            "Copy x/root/mass_report.json over.",              # longer path
+        ):
+            self.assertEqual(missing_required_facts(text, (path,)), [path], text)
+        for text in ("Set nthreads=40 for the run.", "Set nthreads=4.5 for the run."):
+            self.assertEqual(missing_required_facts(text, ("nthreads=4",)), ["nthreads=4"], text)
+        self.assertEqual(missing_required_facts("Use report.json here.", ("port.json",)), ["port.json"])
+        # Unchanged: case, quotes, backticks, spaces, and sentence punctuation.
+        for text in (
+            "Write it to /root/mass_report.json.",
+            "Write it to `/root/mass_report.json`, then stop.",
+            "Write it to (/root/mass_report.json) at the end?",
+            "Write it to\n  /ROOT/MASS_REPORT.JSON now.",
+        ):
+            self.assertEqual(missing_required_facts(text, (path,)), [], text)
+        self.assertEqual(missing_required_facts("Set nthreads=4, then run.", ("nthreads=4",)), [])
+        self.assertEqual(missing_required_facts('Read the "Material  ID".', ("material id",)), [])
+
     def test_history_must_contain_required_facts_in_user_turns(self) -> None:
         history = [
             {"role": "user", "content": "How do I read the scan file?"},

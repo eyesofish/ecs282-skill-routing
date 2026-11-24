@@ -10,6 +10,7 @@ generator (to reject and rewrite a bad turn) and inside the final verifier
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 from collections import Counter
 
 from scripts.data.history_tokenization import LEAKAGE_PATTERNS
@@ -212,21 +213,36 @@ def normalize_for_match(text: str) -> str:
     return _SPACES.sub(" ", text).strip().rstrip(".").strip()
 
 
+# A required fact must not continue into a longer path or identifier:
+# `/root/mass_report.json` is not found in `/root/mass_report.json.bak`, and
+# `nthreads=4` is not found in `nthreads=40` (PR #20 review). A sentence
+# period or a comma after the fact is fine.
+_FACT_LEFT = r"(?<![\w/\\])(?<!\w[.\-])"
+_FACT_RIGHT = r"(?![\w/\\])(?![.\-][\w/\\])"
+
+
+@lru_cache(maxsize=None)
+def _fact_pattern(fact: str) -> re.Pattern[str]:
+    return re.compile(_FACT_LEFT + re.escape(normalize_for_match(fact)) + _FACT_RIGHT)
+
+
 def missing_required_facts(text: str, required_facts) -> list[str]:
     """Required facts (history-dependent requests) that do not appear in ``text``.
 
     The comparison ignores case, quotes, backticks, extra spaces, and a final
-    period, so `/root/answer.json` and /root/answer.json both count.
+    period, so `/root/answer.json` and /root/answer.json both count. The fact
+    must stand on its own: a longer path, file name, or number that only
+    starts with it does not count.
     """
     haystack = normalize_for_match(text)
-    return [fact for fact in required_facts if normalize_for_match(fact) not in haystack]
+    return [fact for fact in required_facts if not _fact_pattern(fact).search(haystack)]
 
 
 def without_required_facts(text: str, required_facts) -> str:
     """Remove required facts so the copy check does not punish quoting them."""
     result = normalize_for_match(text)
     for fact in required_facts:
-        result = result.replace(normalize_for_match(fact), " ")
+        result = _fact_pattern(fact).sub(" ", result)
     return result
 
 
