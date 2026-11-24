@@ -17,10 +17,11 @@ from pathlib import Path
 
 
 NOTEBOOK = Path("notebooks/stage2_history_generation_kaggle.ipynb")
+DEV15_NOTEBOOK = Path("notebooks/stage2_dev15_two_gpu_kaggle.ipynb")
 
 
-def cell_containing(marker: str) -> str:
-    cells = json.loads(NOTEBOOK.read_text("utf-8"))["cells"]
+def cell_containing(marker: str, notebook: Path = NOTEBOOK) -> str:
+    cells = json.loads(notebook.read_text("utf-8"))["cells"]
     sources = ["".join(cell["source"]) for cell in cells if cell["cell_type"] == "code"]
     matches = [source for source in sources if marker in source]
     assert len(matches) == 1, marker
@@ -88,6 +89,44 @@ class SmokeNotebookTest(unittest.TestCase):
         self.assertIn("a__related-2000__v1 | error: user turn failed 4 times", printed)
         self.assertIn("Next, tune it.", printed)
         self.assertNotIn("a__related-500__v1 | error", printed)
+
+
+class Dev15ResumeTest(unittest.TestCase):
+    """The dev15 notebook continues an earlier run from uploaded checkpoints."""
+
+    def run_settings_cell(self, input_root: Path, output: Path) -> tuple[dict, str]:
+        namespace = {"pathlib": pathlib, "INPUT_ROOT": input_root, "OUTPUT": output}
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            exec(cell_containing("PREFIX = 'dev15_v35'", DEV15_NOTEBOOK), namespace)
+        return namespace, printed.getvalue()
+
+    def test_uploaded_checkpoints_seed_both_shards(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            upload = root / "input" / "ecs282-dev15-v35-checkpoints"
+            upload.mkdir(parents=True)
+            for gpu in ("0", "1"):
+                (upload / f"dev15_v35_gpu{gpu}_checkpoint.jsonl").write_text(
+                    json.dumps({"case_id": f"task-{gpu}__related-500__v1"}) + "\n", encoding="utf-8"
+                )
+            (upload / "dev15_v34_gpu0_checkpoint.jsonl").write_text("{}\n", encoding="utf-8")
+            output = root / "output"
+            output.mkdir()
+            namespace, _ = self.run_settings_cell(root / "input", output)
+            self.assertEqual([Path(p).name for p in namespace["RESUME_FROM"]],
+                             ["dev15_v35_gpu0_checkpoint.jsonl", "dev15_v35_gpu1_checkpoint.jsonl"])
+            for gpu in ("0", "1"):
+                seeded = (output / f"dev15_v35_gpu{gpu}_checkpoint.jsonl").read_text(encoding="utf-8")
+                self.assertEqual(len(seeded.splitlines()), 2)
+
+    def test_no_uploaded_checkpoints_starts_fresh(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "input").mkdir()
+            namespace, printed = self.run_settings_cell(root / "input", root)
+        self.assertEqual(namespace["RESUME_FROM"], [])
+        self.assertIn("fresh run", printed)
 
 
 if __name__ == "__main__":
