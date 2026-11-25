@@ -1,0 +1,74 @@
+% This must be in the first 5 lines to tell arXiv to use pdfLaTeX, which is strongly recommended.
+\pdfoutput=1
+% In particular, the hyperref package requires pdfLaTeX in order to break URLs across lines.
+
+\documentclass[11pt]{article}
+
+% Remove the "review" option to generate the final version.
+\usepackage[]{acl}
+
+% Standard package includes
+\usepackage{times}
+\usepackage{latexsym}
+
+% For proper rendering and hyphenation of words containing Latin characters (including in bib files)
+\usepackage[T1]{fontenc}
+% For Vietnamese characters
+% \usepackage[T5]{fontenc}
+% See https://www.latex-project.org/help/documentation/encguide.pdf for other character sets
+
+% This assumes your files are encoded as UTF8
+\usepackage[utf8]{inputenc}
+
+% This is not strictly necessary, and may be commented out,
+% but it will improve the layout of the manuscript,
+% and will typically save some space.
+\usepackage{microtype}
+
+% If the title and author information does not fit in the area allocated, uncomment the following
+%
+%\setlength\titlebox{<dim>}
+%
+% and set <dim> to something 5cm or larger.
+
+
+\title{When Does Conversation History Help Retrieve the Right Skill?}
+\author{Yang Yu \quad Shiyu Zhang \quad Sijia Fan\\University of California, Davis}
+\begin{document}
+\maketitle
+% Finalize the 100--200 word abstract once both cohorts have been scored.
+\section{Introduction}
+A user asks an assistant to check \emph{the two problems we discussed}. In one of our diagnostic requests, this phrase refers to route oscillation and route leaks in an Azure network. The latest message still specifies where to find the input files and how to deliver the report, but it omits the words that distinguish a networking skill from a generic file-analysis skill. A user who names both problems in the latest request presents a different challenge. Adding an earlier conversation about another task can give the retriever more terms that point to the wrong skill.
+
+We study the decision an assistant makes before it executes a skill. Which entries in a catalog should it retrieve for the current request? We ask how the length and topic of the preceding conversation affect the rank of a relevant skill when the request already specifies the task. We also ask whether rewriting a request using the conversation can recover information that the user left implicit. These questions require separate comparisons. For a complete request, the same request without history provides a reference ranking. For a dependent request, removing the history removes evidence the router needs.
+
+We cross three ways of constructing a query with three retrieval methods. This design lets us trace a change in rank back to the text supplied to a retriever and examine whether the same change also affects a retriever that uses a different matching rule.
+
+\section{Method}
+\subsection{Tasks and conversation histories}
+We use the skill catalog and relevance judgments from SkillRouter Eval Core \citep{skillrouterdata}. The catalog contains 79,141 entries. A candidate is indexed by its name and description. The split reserves 15 tasks for development and 60 for the main evaluation. Gold skill identifiers are stored separately from router inputs. The router sees the current user request and, when the strategy calls for it, the preceding turns. Case identifiers allow us to join predictions with labels after retrieval.
+
+The main evaluation pairs seven versions of each task. One has no history. The other six cross two topics (related or unrelated to the current request) with three target history lengths (500, 2,000, and 4,000 tokens). The final request and its relevance judgments stay fixed across all seven versions. The design targets 420 cases. In the separate diagnostic cohort, a rewritten user request refers back to facts established in the conversation. This cohort targets 80 cases across 20 tasks. Final sample counts and generation failures will be reported for each cohort after validation.
+
+\subsection{Query construction and ranking}
+\textbf{Query Only} uses the current request. For a given retrieval method, its ranking should be identical across the seven main conditions because its input is identical. This provides a direct check on the experiment. \textbf{Fixed Window} prioritizes the current request within a 256-token query budget and uses the remaining space for recent history. A fact introduced early in a long conversation may fall outside the window. \textbf{Query Rewriting} gives DeepSeek the history and current request and asks it to produce a self-contained retrieval query. All three retrievers receive the same saved rewrite for a case. We can therefore inspect exactly which words each retriever received.
+
+For each query, BM25 scores lexical matches against the catalog. The dense retriever embeds queries and catalog entries with multilingual-E5-base (approximately 278 million parameters) and ranks candidates by vector similarity \citep{wang2024e5}. Reciprocal rank fusion (RRF) combines the lexical and dense rankings by summing contributions that decrease with a candidate's rank in each list. Each successful run returns the top 20 distinct skill identifiers in rank order. The nine configurations use the same catalog and case inputs.
+
+\subsection{Scoring and comparisons}
+Hit@1 and Hit@5 measure whether a gold skill appears at rank one or within the first five results. MRR@20 gives credit according to the reciprocal rank of the first gold skill in the top 20. NDCG@10 uses graded relevance to reward a ranking that puts more relevant skills nearer the top. Each run records a prediction or an explicit error for every case. We compare methods on matched tasks and retain the condition labels so that a difference between related and unrelated histories can be examined at the same target length.
+
+\section{Experiments}
+A development rehearsal exercised all nine configurations on 105 provisional cases (15 tasks across seven conditions). All 945 case--configuration pairs produced rankings. This establishes that the retrieval pipeline can process the comparison matrix. Held-out performance will be estimated separately using the frozen main and diagnostic cohorts.
+% Main experiment: insert generation checks, accepted counts, paired table and traced example.
+% Diagnostic experiment: insert matched comparisons and audited query/rank examples.
+
+\section{Related Work}
+\citet{laban2025} distributed task requirements across conversational turns and measured the effect on generated answers. Their evaluation illustrates why a model may struggle when a user reveals essential information gradually. Here the observable decision occurs earlier: even an assistant capable of executing a task can fail to retrieve a relevant skill. Retaining the ranked skill identifiers lets us measure how far a relevant candidate moved when the history changed.
+
+Multilingual E5 learns representations for queries and passages through contrastive training \citep{wang2024e5}. A rewrite that replaces a vague reference with a specific network term may help both lexical and dense retrieval. A paraphrase that preserves meaning while changing most words may affect the two methods differently. Evaluating both on the same saved text makes those explanations testable case by case.
+
+% Conclusion: answer both research questions using frozen results and discuss limitations.
+\bibliography{references}
+\bibliographystyle{acl_natbib}
+\end{document}
