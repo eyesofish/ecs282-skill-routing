@@ -154,7 +154,18 @@ model is chosen. It does not replace the review above.
 
 The same two-process approach can be used later for the formal test run.
 
-## 4. Phase C — Formal Test Generation (Three Sessions)
+## 4. Phase C — Formal Test Generation (frozen v3.5, two sessions on two GPUs)
+
+**Current procedure (2026-11-24):** use `notebooks/stage2_formal_two_gpu_kaggle.ipynb`
+as described in `docs/history_generation_freeze.md`. Session 1 (`SESSION = 1`)
+generates main test tasks 1–30; session 2 (`SESSION = 2`, with the session-1
+checkpoints attached as a dataset) generates tasks 31–60 and the 60 dependent
+histories, then merges and verifies both sets (`formal_main_cases.jsonl`, 420
+cases; `formal_dependent_cases.jsonl`, 80 cases) and writes their SHA-256 to
+`formal_manifest.json`. The single-GPU three-session procedure below is kept
+for reference only.
+
+### Older single-GPU procedure (three sessions)
 
 Session 1: section 4 with `RUN_FORMAL_BATCH = True` and `FORMAL_TASK_OFFSET = 0`.
 Session 2: offset `20`. Session 3: offset `40`.

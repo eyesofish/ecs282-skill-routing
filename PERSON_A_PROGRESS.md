@@ -4,7 +4,7 @@
 
 **Working branch:** `sijia/dataset`
 
-**Last updated:** 2026-11-18
+**Last updated:** 2026-11-24
 **Overall status:** Stage 1 complete (C-to-A integration passed 2026-11-19); Stage 2 Step 10 complete; v3.3 generated all 15 dev tasks as provisional data for Person C (automated checks pass, manual review not accepted); 20 dependent requests and analysis script done; v3.4 + model comparison + formal test generation at the end
 
 This document tracks Person A's implementation for the ECS 282 Skill Routing
@@ -220,7 +220,7 @@ split_manifest.json
 - [x] Implement per-turn cleaning, quality checks, and rewrite-with-feedback.
 - [~] Run the v3 two-task Kaggle smoke test and pass manual review of all 12 histories (v3.1 and v3.3 ran and failed manual review; v3.2 run stopped early; v3.4 + model comparison next).
 - [x] Run a dev pilot and record runtime and memory (15-dev-task run on two T4s: 90 histories, 3.55 GPU-h, 6.5 GB peak; provisional data published).
-- [~] Fix v3.4 issues, compare generator models, and freeze the config (v3.4 fixes implemented and unit-tested 2026-11-20; Kaggle dev15 run, model comparison, and freeze still open).
+- [x] Fix v3.4 issues, compare generator models, and freeze the config (frozen 2026-11-24 as `history-generation-v3.5`; generator comparison not run, see `docs/history_generation_freeze.md`).
 - [ ] Generate target lengths of 500, 2,000, and 4,000 tokens for the 60 test tasks.
 - [ ] Save generated histories as fixed artifacts for repeated experiments.
 - [x] Implement separate metadata recording for target/actual length, model, prompt, and seed.
@@ -361,3 +361,4 @@ When completing work:
 | 2026-11-24 | dev15 v3.5 Kaggle run: 89/90 histories, all lengths in range, 3.86 GPU-h; meta-talk, prompt echo, lists, acknowledgement openings, and assistant-like user turns all 0 (v3.3: 10/1/6/264/19); Could/Would-you openings 34% (v3.3: 63%). One failure (`scheduling-email-assistant__related-4000`) is a false positive of the user-doubt rule on "instead of"; decision: keep v3.5 and regenerate only that history from the uploaded checkpoints. Review record `docs/reviews/dev15_v35_review_2026-11-24.md`; dev15 notebook now picks up uploaded `dev15_v35_gpu*_checkpoint.jsonl` automatically | Checkpoints and rejected drafts from the Kaggle ZIP; 2 new notebook tests |
 | 2026-11-24 | dev15 retry of `scheduling-email-assistant__related-4000` from the uploaded checkpoints (same bundle/config, attempts 7–12): failed again, 89 others reused. Attempts 7–10: assistant turn repeated earlier text; 11–12: the "instead of" false positive. dev15 stays at 89/90 | Retry Kaggle ZIP (log, checkpoints, 46 rejected drafts); review record updated |
 | 2026-11-24 | PR #20 re-review (first P2): an absolute-path required fact no longer matches as the tail of another path (`/tmp/work/../root/mass_report.json`, `./root/...`, `~/root/...`, `$DIR/root/...`, drive letters such as `C:/root/...`), in matching, the copy-check exemption, and checkpoint resume. Main-case generation is unchanged, so `config_id` stays v3.5 | Regression tests extended (2 failed before the fix); 119 tests and handoff check pass |
+| 2026-11-24 | Config frozen as `history-generation-v3.5` (`freeze` block in the config; record `docs/history_generation_freeze.md`): generator comparison and dev dependent practice run not run (schedule), known "instead of" false positive handled by retry and team report. Added the formal two-GPU notebook `notebooks/stage2_formal_two_gpu_kaggle.ipynb` (session 1: main tasks 1–30; session 2: tasks 31–60 + 60 dependent histories, merge, verify, SHA-256 manifest) and a `--dependent-requests` mode in `verify_stage2_histories.py` for the 80-case diagnostic file | 4 new tests (notebook sessions/merge, dependent verifier end to end); handoff check passes |

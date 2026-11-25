@@ -524,6 +524,56 @@ class DependentHistoryTest(unittest.TestCase):
                 tampered = json.loads(json.dumps(good).replace("/root/mass_report.json", wrong))
                 self.assertFalse(checkpoint_success_is_safe(tampered, job, CONFIG_ID))
 
+    def test_verifier_accepts_the_dependent_case_file_and_rejects_missing_facts(self) -> None:
+        from scripts.data.verify_stage2_histories import validate_histories
+
+        jobs = plan_dependent_jobs(self.base, self.dependent, self.cards)
+        records = {}
+        for job in jobs:
+            record = generate_one(
+                job, TEMPLATE, SKELETON, WhitespaceTokenizer(), RequiredFactModel(),
+                GENERATION, tolerance=0.05, max_history_attempts=1,
+            )
+            self.assertEqual(record["status"], "success", record.get("error"))
+            records[job.case_id] = dict(record, config_id=CONFIG_ID)
+        cases, metadata = materialize_cases(
+            dependent_base_cases(self.base, self.dependent), records, jobs
+        )
+        self.assertEqual(len(cases), 4)
+        config = {
+            "config_id": CONFIG_ID,
+            "proposal_requirements": {"target_lengths_tokens": [500, 2000, 4000]},
+            "implementation_decisions": {
+                "length_tolerance_fraction": 0.05,
+                "dependent_histories": {"history_types": ["related"]},
+            },
+        }
+
+        def verify(test_cases):
+            return validate_histories(
+                test_cases, metadata, self.base, config, expected_tasks=1,
+                tokenizer=None, dependent=self.dependent,
+            )
+
+        report = verify(cases)
+        self.assertTrue(report["dependent_requests"])
+        self.assertEqual(report["condition_counts"], {
+            "dependent-no-history": 1, "dependent-related-2000": 1,
+            "dependent-related-4000": 1, "dependent-related-500": 1,
+        })
+        # A history whose required path points elsewhere fails.
+        broken = json.loads(json.dumps(cases).replace(
+            "/root/mass_report.json", "/tmp/work/../root/mass_report.json"))
+        with self.assertRaisesRegex(ValueError, "quality problems"):
+            verify(broken)
+        # The original (self-contained) request is not the dependent case's request.
+        swapped = [dict(case, current_request=self.base[0]["current_request"]) for case in cases]
+        with self.assertRaisesRegex(ValueError, "current_request changed"):
+            verify(swapped)
+        # The main-matrix mode does not accept dependent conditions.
+        with self.assertRaises(ValueError):
+            validate_histories(cases, metadata, self.base, config, expected_tasks=1, tokenizer=None)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -129,5 +129,78 @@ class Dev15ResumeTest(unittest.TestCase):
         self.assertIn("fresh run", printed)
 
 
+FORMAL_NOTEBOOK = Path("notebooks/stage2_formal_two_gpu_kaggle.ipynb")
+
+
+class FormalNotebookTest(unittest.TestCase):
+    """Session handling and merging of the formal two-GPU notebook."""
+
+    def run_settings(self, input_root: Path, output: Path, session: int) -> tuple[dict, str]:
+        source = cell_containing("SESSION = 1", FORMAL_NOTEBOOK).replace(
+            "SESSION = 1", f"SESSION = {session}", 1)
+        namespace = {"pathlib": pathlib, "INPUT_ROOT": input_root, "OUTPUT": output}
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            exec(source, namespace)
+        return namespace, printed.getvalue()
+
+    def test_parts_cover_all_tasks_once(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "input").mkdir()
+            namespace, _ = self.run_settings(root / "input", root, 1)
+        parts = namespace["PARTS"]
+        main = sorted(t for part in ("main-a", "main-b") for _, offset, limit in parts[part][1]
+                      for t in range(offset, offset + limit))
+        self.assertEqual(main, list(range(60)))
+        dependent = sorted(t for _, offset, limit in parts["dependent"][1] for t in range(offset, offset + limit))
+        self.assertEqual(dependent, list(range(20)))
+        self.assertEqual(namespace["SESSIONS"], {1: ["main-a"], 2: ["main-b", "dependent"]})
+        self.assertEqual(namespace["RUN_PARTS"], ["main-a"])
+
+    def test_session_two_reuses_uploaded_session_one_checkpoints(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            upload = root / "input" / "formal-session1"
+            upload.mkdir(parents=True)
+            for gpu in ("0", "1"):
+                (upload / f"formal_main-a_gpu{gpu}_checkpoint.jsonl").write_text(
+                    json.dumps({"case_id": f"t{gpu}__related-500__v1"}) + "\n", encoding="utf-8")
+            output = root / "output"
+            output.mkdir()
+            namespace, _ = self.run_settings(root / "input", output, 2)
+            self.assertEqual(namespace["RUN_PARTS"], ["main-b", "dependent"])
+            seeded = sorted(p.name for p in output.iterdir())
+        self.assertEqual(seeded, ["formal_main-a_gpu0_checkpoint.jsonl", "formal_main-a_gpu1_checkpoint.jsonl"])
+
+    def test_merge_skips_incomplete_sets_and_verifies_dependent_cases_separately(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "input").mkdir()
+            output = root / "output"
+            output.mkdir()
+            namespace, _ = self.run_settings(root / "input", output, 2)
+            for gpu in ("0", "1"):  # only the dependent part is available
+                namespace["shard_checkpoint"]("dependent", gpu).write_text("{}\n", encoding="utf-8")
+
+            def write_cases() -> None:
+                (output / "formal_dependent_cases.jsonl").write_text("{}\n" * 80, encoding="utf-8")
+
+            fake = FakeSubprocess(0, write_cases)
+            namespace.update({"json": json, "hashlib": __import__("hashlib"), "sys": types.SimpleNamespace(executable="python"),
+                              "subprocess": fake, "CONFIG_ID": "history-generation-v3.5"})
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed):
+                exec(cell_containing("SETS = {", FORMAL_NOTEBOOK), namespace)
+            manifest = json.loads((output / "formal_manifest.json").read_text(encoding="utf-8"))
+        self.assertIn("main: skipped", printed.getvalue())
+        self.assertEqual(list(manifest["sets"]), ["dependent"])
+        self.assertEqual(manifest["sets"]["dependent"]["cases"], 80)
+        self.assertEqual(len(fake.commands), 2)
+        for command in fake.commands:  # materialize and verify both use the dependent requests
+            self.assertIn("--dependent-requests", command)
+        self.assertIn("20", fake.commands[1])
+
+
 if __name__ == "__main__":
     unittest.main()
