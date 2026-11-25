@@ -110,8 +110,9 @@ configuration is frozen.
   added word for word to the earliest user turns, and every turn and the
   finished history are checked for them (case, quotes, and backticks are
   ignored; the detail must stand on its own, so `/root/mass_report.json.bak`
-  does not count as `/root/mass_report.json` and `nthreads=40` does not count
-  as `nthreads=4`). The metadata records which message holds each group. Only Related
+  does not count as `/root/mass_report.json`, nor does
+  `/tmp/work/../root/mass_report.json`, `./root/...`, or `~/root/...`, and
+  `nthreads=40` does not count as `nthreads=4`). The metadata records which message holds each group. Only Related
   histories are planned (`implementation_decisions.dependent_histories`,
   confirmed by C in issue #11). These 20 requests are test tasks, so their
   histories must not be used to tune the generator; test the option on dev

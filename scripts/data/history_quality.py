@@ -219,11 +219,17 @@ def normalize_for_match(text: str) -> str:
 # period or a comma after the fact is fine.
 _FACT_LEFT = r"(?<![\w/\\])(?<!\w[.\-])"
 _FACT_RIGHT = r"(?![\w/\\])(?![.\-][\w/\\])"
+# An absolute path must also not be the tail of a relative or variable path:
+# `/tmp/work/../root/mass_report.json`, `./root/...`, `~/root/...`, and
+# `$DIR/root/...` name other files than `/root/mass_report.json`.
+_PATH_LEFT = r"(?<![\w/\\.~$\-])"
 
 
 @lru_cache(maxsize=None)
 def _fact_pattern(fact: str) -> re.Pattern[str]:
-    return re.compile(_FACT_LEFT + re.escape(normalize_for_match(fact)) + _FACT_RIGHT)
+    normalized = normalize_for_match(fact)
+    left = _PATH_LEFT if normalized[:1] in ("/", "\\") else _FACT_LEFT
+    return re.compile(left + re.escape(normalized) + _FACT_RIGHT)
 
 
 def missing_required_facts(text: str, required_facts) -> list[str]:

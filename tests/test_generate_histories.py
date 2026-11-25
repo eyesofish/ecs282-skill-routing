@@ -494,33 +494,35 @@ class DependentHistoryTest(unittest.TestCase):
         self.assertIn("exact phrases", record["error"])
 
     def test_longer_path_does_not_count_as_the_required_fact(self) -> None:
-        """PR #20 review: `/root/mass_report.json.bak` passed for `/root/mass_report.json`."""
-
-        class BackupPathModel(RequiredFactModel):
-            def __call__(self, prompt: str, max_new_tokens: int, seed: int | None = None) -> str:
-                return super().__call__(prompt, max_new_tokens, seed).replace(
-                    "/root/mass_report.json", "/root/mass_report.json.bak"
-                )
-
+        """PR #20 review: `/root/mass_report.json.bak` and
+        `/tmp/work/../root/mass_report.json` passed for `/root/mass_report.json`."""
         job = plan_dependent_jobs(self.base, self.dependent, self.cards)[0]
-        record = generate_one(
-            job, TEMPLATE, SKELETON, WhitespaceTokenizer(), BackupPathModel(),
-            GENERATION, tolerance=0.05, max_history_attempts=1,
-        )
-        self.assertEqual(record["status"], "error")
-        self.assertNotIn("required_fact_message_index", record)
-
-        # A resumed checkpoint with the wrong path is not reused either.
         good = generate_one(
             job, TEMPLATE, SKELETON, WhitespaceTokenizer(), RequiredFactModel(),
             GENERATION, tolerance=0.05, max_history_attempts=1,
         )
         good["config_id"] = CONFIG_ID
         self.assertTrue(checkpoint_success_is_safe(good, job, CONFIG_ID))
-        tampered = json.loads(
-            json.dumps(good).replace("/root/mass_report.json", "/root/mass_report.json.bak")
-        )
-        self.assertFalse(checkpoint_success_is_safe(tampered, job, CONFIG_ID))
+
+        for wrong in ("/root/mass_report.json.bak", "/tmp/work/../root/mass_report.json"):
+            with self.subTest(wrong=wrong):
+
+                class WrongPathModel(RequiredFactModel):
+                    def __call__(self, prompt: str, max_new_tokens: int, seed: int | None = None) -> str:
+                        return super().__call__(prompt, max_new_tokens, seed).replace(
+                            "/root/mass_report.json", wrong
+                        )
+
+                record = generate_one(
+                    job, TEMPLATE, SKELETON, WhitespaceTokenizer(), WrongPathModel(),
+                    GENERATION, tolerance=0.05, max_history_attempts=1,
+                )
+                self.assertEqual(record["status"], "error")
+                self.assertNotIn("required_fact_message_index", record)
+
+                # A resumed checkpoint with the wrong path is not reused either.
+                tampered = json.loads(json.dumps(good).replace("/root/mass_report.json", wrong))
+                self.assertFalse(checkpoint_success_is_safe(tampered, job, CONFIG_ID))
 
 
 if __name__ == "__main__":

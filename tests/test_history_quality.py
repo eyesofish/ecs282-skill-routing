@@ -15,6 +15,7 @@ from scripts.data.history_quality import (
     strip_user_acknowledgement,
     target_only_terms,
     turn_issues,
+    without_required_facts,
 )
 
 
@@ -199,8 +200,14 @@ class V34RulesTest(unittest.TestCase):
             "Write it to /root/mass_report.json.bak first.",   # file-name suffix
             "Write it to /root/mass_report.json-old please.",
             "Copy x/root/mass_report.json over.",              # longer path
+            "Use /tmp/work/../root/mass_report.json.",         # parent-directory prefix
+            "Use ./root/mass_report.json.",
+            "Use ~/root/mass_report.json.",
+            "Use $WORK/root/mass_report.json.",
         ):
             self.assertEqual(missing_required_facts(text, (path,)), [path], text)
+            # The copy-check exemption must not strip it either.
+            self.assertIn("mass_report.json", without_required_facts(text, (path,)), text)
         for text in ("Set nthreads=40 for the run.", "Set nthreads=4.5 for the run."):
             self.assertEqual(missing_required_facts(text, ("nthreads=4",)), ["nthreads=4"], text)
         self.assertEqual(missing_required_facts("Use report.json here.", ("port.json",)), ["port.json"])
