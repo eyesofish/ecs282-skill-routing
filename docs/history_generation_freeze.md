@@ -1,0 +1,78 @@
+# Frozen History Generation Configuration (2026-11-24)
+
+Freeze record for issue #11. From this point the formal test histories are
+generated with exactly this configuration. Any change to the config, prompts,
+skeleton, quality rules, or fact cards needs a new `config_id` and a full
+regeneration.
+
+## What Is Frozen
+
+| Item | Value |
+|---|---|
+| Config | `data/config/history_generation_v1.json`, `config_id` `history-generation-v3.5`, `freeze.status` `frozen` |
+| Model and tokenizer | `Qwen/Qwen2.5-3B-Instruct` at revision `aa8e72537993ba99e69dfaafa59ed015b17504d1` |
+| Prompts | `prompts/history/v3/turn.md` (`history-v3.5`), `prompts/history/v3/skeleton.json` (`history-skeleton-v3.4`) |
+| Quality rules | `scripts/data/history_quality.py` (required facts match whole paths, identifiers, and numbers only; an absolute-path fact must be a complete path literal, tightened on 2026-11-25 after the PR #20 review, before any formal history was generated; this affects only the dependent histories, so main generation and `config_id` are unchanged) |
+| Inputs | `data/stage2/test_no_history_cases.jsonl`, `test_fact_cards.jsonl`, `unrelated_donors.json`, `history_dependent_requests.jsonl` |
+| Length | Qwen tokens of message content only, target ±5% (500 → 475–525, 2,000 → 1,900–2,100, 4,000 → 3,800–4,200) |
+| Seed | 282; greedy decoding, sampled retries (temperature 0.7, top-p 0.9) |
+
+## Decisions
+
+- **Why v3.5.** On the 15 dev tasks, 89 of 90 histories passed all checks,
+  every length was in range, and the problems found in v3.3 (meta-talk,
+  prompt echo, lists, "Sure," openings, assistant-like user turns) all
+  dropped to 0. Review record: `docs/reviews/dev15_v35_review_2026-11-24.md`.
+- **Generator comparison: not run.** Qwen2.5-3B-Instruct is kept. v3.5 meets
+  the dev quality targets, and the schedule does not allow another dev cycle.
+  This is stated as a limitation in the report.
+- **Dependent practice run on dev tasks: not run.** Placing and matching the
+  required facts is covered by unit tests and synthetic end-to-end runs. The
+  formal verifier (`--dependent-requests`) rejects every dependent history
+  that misses a required fact, so a failure cannot reach the case file.
+- **Known issue.** The user-doubt rule can reject a correct user turn that
+  contrasts two formats ("09:00 AM instead of 9:00 AM"). One dev history
+  failed this way. Such test histories are retried with `--retry-errors`. If
+  one still fails, it is reported to the team; the config is not changed.
+
+## Deliverables
+
+| Set | Cases | Generated histories | File (Kaggle output) | Goes to |
+|---|---|---|---|---|
+| Main | 420 = 60 test tasks × (No History + Related/Unrelated × 500/2,000/4,000) | 360 | `formal_main_cases.jsonl` | Persons B and C |
+| History-dependent | 80 = 20 tasks × (No History + Related × 500/2,000/4,000) | 60 | `formal_dependent_cases.jsonl` | Persons B and C, separately |
+
+Each set is delivered with this config and the SHA-256 of its case file
+(`formal_manifest.json`). Metadata, checkpoints, logs, rejected drafts, and
+verification reports stay with Person A. Gold files are never part of a
+delivery.
+
+## Reproduce
+
+On your computer (every check must pass):
+
+```powershell
+python scripts/integration/check_person_a_handoff.py
+python -m scripts.data.build_kaggle_bundle
+```
+
+Upload `kaggle_stage2_bundle.zip` as a new version of the private Kaggle
+dataset `ecs282-stage2-bundle`, then run
+`notebooks/stage2_formal_two_gpu_kaggle.ipynb` on Kaggle (GPU T4 x2,
+Internet on):
+
+1. Session 1: `SESSION = 1` (main tasks 1–30), Save & Run All, download the ZIP.
+2. Upload the two `formal_main-a_gpu*_checkpoint.jsonl` files as a private
+   dataset.
+3. Session 2: attach that dataset, `SESSION = 2` (main tasks 31–60 and the
+   dependent set), Save & Run All. The notebook merges all parts, verifies
+   both sets, and writes `formal_manifest.json` with the SHA-256 values.
+
+The same commands without Kaggle (one GPU, much slower):
+
+```powershell
+python -m scripts.data.generate_histories --checkpoint data/stage2/work/main_checkpoint.jsonl --output-cases data/stage2/work/formal_main_cases.jsonl --output-metadata data/stage2/work/formal_main_metadata.jsonl --retry-errors
+python -m scripts.data.generate_histories --dependent-requests data/stage2/history_dependent_requests.jsonl --checkpoint data/stage2/work/dependent_checkpoint.jsonl --output-cases data/stage2/work/formal_dependent_cases.jsonl --output-metadata data/stage2/work/formal_dependent_metadata.jsonl --retry-errors
+python -m scripts.data.verify_stage2_histories --cases data/stage2/work/formal_main_cases.jsonl --metadata data/stage2/work/formal_main_metadata.jsonl --base-cases data/stage2/test_no_history_cases.jsonl --gold data/stage2/test_gold.jsonl --expected-tasks 60
+python -m scripts.data.verify_stage2_histories --cases data/stage2/work/formal_dependent_cases.jsonl --metadata data/stage2/work/formal_dependent_metadata.jsonl --base-cases data/stage2/test_no_history_cases.jsonl --dependent-requests data/stage2/history_dependent_requests.jsonl --gold data/stage2/test_gold.jsonl --expected-tasks 20
+```

@@ -32,7 +32,10 @@ from src.evaluation.metrics import METRIC_NAMES
 SCHEMA_VERSION = "1.0"
 NO_HISTORY = "no-history"
 ALL_HISTORY = "all-history"
-CONDITION_PATTERN = re.compile(r"^(related|unrelated)-(\d+)$")
+# History-dependent case files prefix every condition, e.g.
+# "dependent-no-history" (their baseline) and "dependent-related-500".
+DEPENDENT_PREFIX = "dependent-"
+CONDITION_PATTERN = re.compile(r"^(?:dependent-)?(related|unrelated)-(\d+)$")
 STRATEGY_ORDER = ("query_only", "fixed_window", "query_rewriting")
 METHOD_ORDER = ("bm25", "e5", "rrf")
 STRATEGY_PAIRS = (
@@ -205,8 +208,31 @@ def paired_difference(
 # --------------------------------------------------------------- analysis
 
 
+def condition_prefix(condition: str) -> str:
+    return DEPENDENT_PREFIX if condition.startswith(DEPENDENT_PREFIX) else ""
+
+
+def is_baseline(condition: str) -> bool:
+    return condition in (NO_HISTORY, DEPENDENT_PREFIX + NO_HISTORY)
+
+
+def baseline_condition(conditions) -> str:
+    """The No History condition of a case file (main or history-dependent).
+
+    The two case files are analyzed separately; a file that mixes them has
+    no single baseline and is rejected.
+    """
+    prefixes = {condition_prefix(c) for c in conditions}
+    if len(prefixes) > 1:
+        raise AnalysisInputError(
+            "the case file mixes main and history-dependent conditions; "
+            "analyze each case file separately"
+        )
+    return (prefixes.pop() if prefixes else "") + NO_HISTORY
+
+
 def condition_sort_key(condition: str) -> tuple:
-    if condition == NO_HISTORY:
+    if is_baseline(condition):
         return (0, "", 0)
     if condition == ALL_HISTORY:
         return (3, "", 0)
@@ -222,7 +248,11 @@ def ordered(values, order: tuple[str, ...]) -> list[str]:
 
 
 def task_metrics(
-    run: dict, cases: dict[str, dict], condition: str, task_filter: set[str] | None
+    run: dict,
+    cases: dict[str, dict],
+    condition: str,
+    task_filter: set[str] | None,
+    baseline: str = NO_HISTORY,
 ) -> dict[str, dict[str, float]]:
     """{task_id: metrics} for one run and condition (ALL_HISTORY = task mean)."""
     grouped: dict[str, list[dict[str, float]]] = {}
@@ -230,7 +260,7 @@ def task_metrics(
         if task_filter is not None and case["task_id"] not in task_filter:
             continue
         if condition == ALL_HISTORY:
-            if case["condition_id"] == NO_HISTORY:
+            if case["condition_id"] == baseline:
                 continue
         elif case["condition_id"] != condition:
             continue
@@ -291,7 +321,8 @@ def analyze(
         raise AnalysisInputError("two reports have the same strategy and method")
 
     conditions = sorted({c["condition_id"] for c in cases.values()}, key=condition_sort_key)
-    history_conditions = [c for c in conditions if c != NO_HISTORY]
+    baseline = baseline_condition(conditions)
+    history_conditions = [c for c in conditions if c != baseline]
     if history_conditions:
         history_conditions.append(ALL_HISTORY)
     groups: dict[str, set[str] | None] = {"all": None}
@@ -299,8 +330,8 @@ def analyze(
         groups[label] = {t for t, kind in label_types.items() if kind == label}
 
     def comparison(left_run, left_cond, right_run, right_cond, task_filter):
-        left = task_metrics(left_run, cases, left_cond, task_filter)
-        right = task_metrics(right_run, cases, right_cond, task_filter)
+        left = task_metrics(left_run, cases, left_cond, task_filter, baseline)
+        right = task_metrics(right_run, cases, right_cond, task_filter, baseline)
         if not left:
             return None
         return paired_difference(left, right, samples, seed)
@@ -310,19 +341,21 @@ def analyze(
     strategy_comparisons = []
     for group, task_filter in groups.items():
         for run in runs:
-            if NO_HISTORY in conditions:
+            if baseline in conditions:
                 for condition in history_conditions:
-                    result = comparison(run, condition, run, NO_HISTORY, task_filter)
+                    result = comparison(run, condition, run, baseline, task_filter)
                     if result:
                         versus_no_history.append(
                             {"method": run["method"], "strategy": run["strategy"],
-                             "label_type": group, "condition_id": condition, **result}
+                             "label_type": group, "condition_id": condition,
+                             "baseline_condition_id": baseline, **result}
                         )
             lengths = sorted(
                 {int(m.group(2)) for c in conditions if (m := CONDITION_PATTERN.match(c))}
             )
             for length in lengths:
-                related, unrelated = f"related-{length}", f"unrelated-{length}"
+                prefix = condition_prefix(baseline)
+                related, unrelated = f"{prefix}related-{length}", f"{prefix}unrelated-{length}"
                 if related in conditions and unrelated in conditions:
                     result = comparison(run, related, run, unrelated, task_filter)
                     if result:

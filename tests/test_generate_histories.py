@@ -14,12 +14,15 @@ from scripts.data.generate_histories import (
     goal_fact_schedule,
     stable_seed,
     checkpoint_success_is_safe,
+    dependent_base_cases,
     fit_to_cap,
     generate_one,
     materialize_cases,
     next_history_attempt,
+    plan_dependent_jobs,
     plan_jobs,
     render_turn_prompt,
+    required_fact_groups,
 )
 from scripts.data.history_tokenization import count_history_tokens
 
@@ -252,10 +255,55 @@ class GenerateHistoriesTest(unittest.TestCase):
         )
         self.assertEqual(record["status"], "success")
         self.assertGreaterEqual(record["rejected_turn_drafts"], 2)
-        self.assertIn("previous draft was rejected", model.prompts[0])
+        # v3.4: the feedback states the problem without the words "draft" or
+        # "rejected", which the model answered in v3.3 ("here's a revised draft").
+        feedback = model.prompts[0].split("Avoid this problem:", 1)[1]
+        self.assertIn("Output only the message text itself", feedback)
+        # v3.5: v3.4 dropped the request to write something new, and rewrites
+        # failed 4 times in a row more often (2026-11-20 smoke run).
+        self.assertIn("Write a new message that fixes this", feedback)
+        self.assertNotIn("draft", feedback)
         joined = " ".join(m["content"] for m in record["history"])
         self.assertNotIn("返回", joined)
         self.assertNotIn("```", joined)
+
+    def test_rejected_drafts_are_logged_with_reasons(self) -> None:
+        """v3.5: the 2026-11-20 smoke run failed and the rejected text was lost."""
+        model = FakeModel()
+        calls = 0
+
+        def flaky(prompt: str, max_new_tokens: int, *_seed: object) -> str:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                return "Here it is.\n```python\nprint(1)\n```"
+            return model(prompt, max_new_tokens)
+
+        drafts: list[dict] = []
+        record = generate_one(
+            self.job("a__related-500__v1"), TEMPLATE, SKELETON, WhitespaceTokenizer(),
+            flaky, GENERATION, tolerance=0.05, max_history_attempts=1, draft_log=drafts,
+        )
+        self.assertEqual(record["status"], "success")
+        self.assertEqual(len(drafts), record["rejected_turn_drafts"])
+        first = drafts[0]
+        self.assertEqual(first["case_id"], "a__related-500__v1")
+        self.assertEqual(first["history_attempt"], 1)
+        self.assertEqual((first["message_index"], first["speaker"], first["turn_attempt"]), (0, "user", 1))
+        self.assertTrue(first["reasons"])
+        self.assertIn("Here it is.", first["text"])
+        # Drafts never reach the checkpoint record or the cases.
+        self.assertNotIn("Here it is.", json.dumps(record))
+
+    def test_failed_history_still_logs_its_drafts(self) -> None:
+        drafts: list[dict] = []
+        record = generate_one(
+            self.job("a__related-500__v1"), TEMPLATE, SKELETON, WhitespaceTokenizer(),
+            lambda *_args: "```python\nx = 1\n```", GENERATION, tolerance=0.05,
+            max_history_attempts=2, draft_log=drafts,
+        )
+        self.assertEqual(record["status"], "error")
+        self.assertEqual({d["history_attempt"] for d in drafts}, {1, 2})
 
     def test_turn_that_keeps_failing_produces_error_record(self) -> None:
         record = generate_one(
@@ -328,6 +376,204 @@ class GenerateHistoriesTest(unittest.TestCase):
             {"role": "assistant", "content": "I would rather not do that."},
         ]
         self.assertFalse(checkpoint_success_is_safe(leaked, job, CONFIG_ID))
+
+    def test_user_acknowledgement_and_meta_preamble_are_removed(self) -> None:
+        model = FakeModel()
+
+        def chatty(prompt: str, max_new_tokens: int, seed: int | None = None) -> str:
+            text = model(prompt, max_new_tokens, seed)
+            if is_user_prompt(prompt):
+                return "Sure, here's a revised draft addressing your request:\n\n" + text
+            return text
+
+        record = generate_one(
+            self.job("a__related-500__v1"), TEMPLATE, SKELETON, WhitespaceTokenizer(),
+            chatty, GENERATION, tolerance=0.05, max_history_attempts=1,
+        )
+        self.assertEqual(record["status"], "success")
+        for message in record["history"]:
+            self.assertNotIn("revised draft", message["content"])
+            self.assertFalse(message["content"].lower().startswith("sure"))
+
+
+class RequiredFactModel(FakeModel):
+    """Copies the quoted required facts of the goal into user turns."""
+
+    def __call__(self, prompt: str, max_new_tokens: int, seed: int | None = None) -> str:
+        text = super().__call__(prompt, max_new_tokens, seed)
+        if not is_user_prompt(prompt) or "copied word for word" not in prompt:
+            return text
+        goal = prompt.split("copied word for word", 1)[1].split("\nLength:", 1)[0]
+        facts = re.findall(r'"([^"]+)"', goal)
+        return "My project involves " + "; ".join(facts) + ". " + text
+
+
+class DependentHistoryTest(unittest.TestCase):
+    def setUp(self) -> None:
+        request = (
+            "Parse the binary STL file /root/scan.stl, find the largest connected "
+            "component, and write the mass to /root/mass_report.json."
+        )
+        self.base = [
+            {
+                "schema_version": "1.0", "case_id": "a__no-history__v1", "task_id": "a",
+                "split": "test", "condition_id": "no-history",
+                "current_request": request, "history": [],
+            }
+        ]
+        self.cards = {"a": {"task_id": "a", "facts": [
+            "Parse the binary STL file /root/scan.stl",
+            "find the largest connected component",
+            "write the mass to /root/mass_report.json",
+        ]}}
+        self.dependent = [{
+            "task_id": "a",
+            "dependent_request": "Please run the analysis we discussed on the scan I shared earlier.",
+            "removed_details": [
+                "binary STL file /root/scan.stl",
+                "find the largest connected component",
+                "/root/mass_report.json",
+                "write the mass",
+            ],
+        }]
+
+    def test_plans_related_dependent_jobs_only(self) -> None:
+        jobs = plan_dependent_jobs(self.base, self.dependent, self.cards)
+        self.assertEqual([job.case_id for job in jobs], [
+            "a__dependent-related-500__v1",
+            "a__dependent-related-2000__v1",
+            "a__dependent-related-4000__v1",
+        ])
+        self.assertEqual(jobs[0].current_request, self.dependent[0]["dependent_request"])
+        self.assertEqual(jobs[0].source_request, self.base[0]["current_request"])
+        with self.assertRaises(GenerationError):
+            plan_dependent_jobs(self.base, self.dependent, self.cards, ("unrelated",))
+        broken = [dict(self.dependent[0], removed_details=["not in the request"])]
+        with self.assertRaises(GenerationError):
+            plan_dependent_jobs(self.base, broken, self.cards)
+        cases = dependent_base_cases(self.base, self.dependent)
+        self.assertEqual(cases[0]["case_id"], "a__dependent-no-history__v1")
+        self.assertEqual(cases[0]["history"], [])
+
+    def test_required_facts_are_grouped_for_the_earliest_user_turns(self) -> None:
+        groups = required_fact_groups(tuple(self.dependent[0]["removed_details"]))
+        self.assertEqual(sum(len(group) for group in groups), 4)
+        self.assertTrue(all(len(group) <= 3 for group in groups))
+        long_facts = tuple(" ".join(["word"] * 20) + f" {i}" for i in range(3))
+        self.assertEqual(len(required_fact_groups(long_facts)), 3)
+
+    def test_dependent_history_contains_every_required_fact(self) -> None:
+        for target in (500, 2000):
+            job = next(
+                job for job in plan_dependent_jobs(self.base, self.dependent, self.cards)
+                if job.target_tokens == target
+            )
+            record = generate_one(
+                job, TEMPLATE, SKELETON, WhitespaceTokenizer(), RequiredFactModel(),
+                GENERATION, tolerance=0.05, max_history_attempts=1,
+            )
+            self.assertEqual(record["status"], "success", record.get("error"))
+            positions = record["required_fact_message_index"]
+            self.assertEqual(set(positions), set(self.dependent[0]["removed_details"]))
+            self.assertTrue(all(index is not None and index <= 2 for index in positions.values()))
+            record["config_id"] = CONFIG_ID
+            self.assertTrue(checkpoint_success_is_safe(record, job, CONFIG_ID))
+            stripped = dict(record, history=[
+                {"role": "user", "content": "How should I begin?"},
+                {"role": "assistant", "content": "Start with the file."},
+            ])
+            self.assertFalse(checkpoint_success_is_safe(stripped, job, CONFIG_ID))
+
+    def test_model_that_ignores_required_facts_fails(self) -> None:
+        job = plan_dependent_jobs(self.base, self.dependent, self.cards)[0]
+        record = generate_one(
+            job, TEMPLATE, SKELETON, WhitespaceTokenizer(), FakeModel(),
+            GENERATION, tolerance=0.05, max_history_attempts=1,
+        )
+        self.assertEqual(record["status"], "error")
+        self.assertIn("exact phrases", record["error"])
+
+    def test_longer_path_does_not_count_as_the_required_fact(self) -> None:
+        """PR #20 review: `/root/mass_report.json.bak` and
+        `/tmp/work/../root/mass_report.json` passed for `/root/mass_report.json`."""
+        job = plan_dependent_jobs(self.base, self.dependent, self.cards)[0]
+        good = generate_one(
+            job, TEMPLATE, SKELETON, WhitespaceTokenizer(), RequiredFactModel(),
+            GENERATION, tolerance=0.05, max_history_attempts=1,
+        )
+        good["config_id"] = CONFIG_ID
+        self.assertTrue(checkpoint_success_is_safe(good, job, CONFIG_ID))
+
+        for wrong in ("/root/mass_report.json.bak", "/tmp/work/../root/mass_report.json",
+                      "/root/mass_report.json~", "${WORK}/root/mass_report.json"):
+            with self.subTest(wrong=wrong):
+
+                class WrongPathModel(RequiredFactModel):
+                    def __call__(self, prompt: str, max_new_tokens: int, seed: int | None = None) -> str:
+                        return super().__call__(prompt, max_new_tokens, seed).replace(
+                            "/root/mass_report.json", wrong
+                        )
+
+                record = generate_one(
+                    job, TEMPLATE, SKELETON, WhitespaceTokenizer(), WrongPathModel(),
+                    GENERATION, tolerance=0.05, max_history_attempts=1,
+                )
+                self.assertEqual(record["status"], "error")
+                self.assertNotIn("required_fact_message_index", record)
+
+                # A resumed checkpoint with the wrong path is not reused either.
+                tampered = json.loads(json.dumps(good).replace("/root/mass_report.json", wrong))
+                self.assertFalse(checkpoint_success_is_safe(tampered, job, CONFIG_ID))
+
+    def test_verifier_accepts_the_dependent_case_file_and_rejects_missing_facts(self) -> None:
+        from scripts.data.verify_stage2_histories import validate_histories
+
+        jobs = plan_dependent_jobs(self.base, self.dependent, self.cards)
+        records = {}
+        for job in jobs:
+            record = generate_one(
+                job, TEMPLATE, SKELETON, WhitespaceTokenizer(), RequiredFactModel(),
+                GENERATION, tolerance=0.05, max_history_attempts=1,
+            )
+            self.assertEqual(record["status"], "success", record.get("error"))
+            records[job.case_id] = dict(record, config_id=CONFIG_ID)
+        cases, metadata = materialize_cases(
+            dependent_base_cases(self.base, self.dependent), records, jobs
+        )
+        self.assertEqual(len(cases), 4)
+        config = {
+            "config_id": CONFIG_ID,
+            "proposal_requirements": {"target_lengths_tokens": [500, 2000, 4000]},
+            "implementation_decisions": {
+                "length_tolerance_fraction": 0.05,
+                "dependent_histories": {"history_types": ["related"]},
+            },
+        }
+
+        def verify(test_cases):
+            return validate_histories(
+                test_cases, metadata, self.base, config, expected_tasks=1,
+                tokenizer=None, dependent=self.dependent,
+            )
+
+        report = verify(cases)
+        self.assertTrue(report["dependent_requests"])
+        self.assertEqual(report["condition_counts"], {
+            "dependent-no-history": 1, "dependent-related-2000": 1,
+            "dependent-related-4000": 1, "dependent-related-500": 1,
+        })
+        # A history whose required path points elsewhere fails.
+        broken = json.loads(json.dumps(cases).replace(
+            "/root/mass_report.json", "/tmp/work/../root/mass_report.json"))
+        with self.assertRaisesRegex(ValueError, "quality problems"):
+            verify(broken)
+        # The original (self-contained) request is not the dependent case's request.
+        swapped = [dict(case, current_request=self.base[0]["current_request"]) for case in cases]
+        with self.assertRaisesRegex(ValueError, "current_request changed"):
+            verify(swapped)
+        # The main-matrix mode does not accept dependent conditions.
+        with self.assertRaises(ValueError):
+            validate_histories(cases, metadata, self.base, config, expected_tasks=1, tokenizer=None)
 
 
 if __name__ == "__main__":

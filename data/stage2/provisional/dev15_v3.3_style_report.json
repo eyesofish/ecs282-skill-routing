@@ -1,0 +1,91 @@
+{
+  "histories": 90,
+  "user_turns": 2050,
+  "assistant_turns": 2050,
+  "histories_with": {
+    "markdown_list": 6,
+    "meta_talk": 10,
+    "prompt_echo": 1,
+    "user_acknowledgement_opening": 85,
+    "user_sounds_like_assistant": 18
+  },
+  "turns_with": {
+    "markdown_list": 6,
+    "meta_talk": 10,
+    "prompt_echo": 1,
+    "user_acknowledgement_opening": 264,
+    "user_could_would_you_opening": 1298,
+    "user_sounds_like_assistant": 19
+  },
+  "first_user_turn_acknowledgement_or_assistant_like": 58,
+  "user_could_would_you_share": 0.633,
+  "top_user_openers": [
+    [
+      "could",
+      1316
+    ],
+    [
+      "sure",
+      257
+    ],
+    [
+      "would",
+      141
+    ],
+    [
+      "how",
+      105
+    ],
+    [
+      "i",
+      43
+    ]
+  ],
+  "top_assistant_openers": [
+    [
+      "to",
+      427
+    ],
+    [
+      "when",
+      288
+    ],
+    [
+      "the",
+      112
+    ],
+    [
+      "certainly",
+      112
+    ],
+    [
+      "sure",
+      100
+    ]
+  ],
+  "examples": {
+    "user_acknowledgement_opening": [
+      "3d-scan-calc__related-500__v1 #0: Sure, calculating the mass of a 3D printed part is crucial for ensuring its structural integrity and compliance with design specifications. ",
+      "3d-scan-calc__related-500__v1 #2: Understood, prioritizing seems key given the tight deadline. Just want to confirm, accuracy within 0.1% is achievable without extensive reca",
+      "3d-scan-calc__related-2000__v1 #0: Sure, calculating the mass of a 3D printed part is crucial for ensuring its structural integrity and compliance with design specifications. "
+    ],
+    "markdown_list": [
+      "3d-scan-calc__unrelated-500__v1 #3: Certainly! Each constraint plays a critical role in ensuring the ACC simulation operates safely and efficiently:\n\n1. Speed rise time <10s en",
+      "3d-scan-calc__unrelated-2000__v1 #3: Certainly! Each constraint plays a critical role in ensuring the ACC simulation operates safely and efficiently:\n\n1. Speed rise time <10s en",
+      "3d-scan-calc__unrelated-4000__v1 #3: Certainly! Each constraint plays a critical role in ensuring the ACC simulation operates safely and efficiently:\n\n1. Speed rise time <10s en"
+    ],
+    "meta_talk": [
+      "adaptive-cruise-control__related-2000__v1 #4: Sure, here’s a revised draft addressing your request:\n\nCould you explain how creating `pid_controller.py` to implement the PID controller fi",
+      "adaptive-cruise-control__unrelated-500__v1 #0: Sure, here’s a revised version:\n\nThere's a Next.js e-commerce app located at `/app`. I've noticed some users are experiencing layout shifts ",
+      "citation-check__related-2000__v1 #40: Sure, here’s a revised version: What this message should do: Ask the assistant to explain its reasoning about sorting titles alphabetically "
+    ],
+    "prompt_echo": [
+      "citation-check__related-2000__v1 #40: Sure, here’s a revised version: What this message should do: Ask the assistant to explain its reasoning about sorting titles alphabetically "
+    ],
+    "user_sounds_like_assistant": [
+      "exoplanet-detection-period__unrelated-500__v1 #0: Sure, I'd love to help. These papers seem important, and anonymizing them ensures they can be shared freely without revealing sensitive info",
+      "exoplanet-detection-period__unrelated-2000__v1 #0: Sure, I'd love to help. These papers seem important, and anonymizing them ensures they can be shared freely without revealing sensitive info",
+      "exoplanet-detection-period__unrelated-4000__v1 #0: Sure, I'd love to help. These papers seem important, and anonymizing them ensures they can be shared freely without revealing sensitive info"
+    ]
+  }
+}

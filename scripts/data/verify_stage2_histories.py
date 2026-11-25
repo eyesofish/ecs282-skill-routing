@@ -30,6 +30,7 @@ def validate_histories(
     expected_tasks: int,
     tokenizer: object | None,
     gold: list[dict] | None = None,
+    dependent: list[dict] | None = None,
 ) -> dict:
     """Validate completeness, structure, fidelity, length, leakage, and quality.
 
@@ -37,18 +38,44 @@ def validate_histories(
     (scripts/data/history_quality.py). Gold skill names are only *reported*
     for manual review, because a Related history may legitimately use a
     domain word that also appears in a skill name.
+
+    With ``dependent`` (the history-dependent request records), the cases are
+    the separate diagnostic set: the final request is the dependent request,
+    the conditions are ``dependent-no-history`` and ``dependent-related-*``,
+    and every history must contain all removed details in its user turns.
     """
     targets = config["proposal_requirements"]["target_lengths_tokens"]
     tolerance = config["implementation_decisions"]["length_tolerance_fraction"]
-    expected_conditions = {"no-history"} | {
-        f"{history_type}-{target}"
-        for history_type in ("related", "unrelated")
-        for target in targets
-    }
-    expected_total = expected_tasks * len(expected_conditions)
-    if len(base_cases) < expected_tasks:
-        raise ValueError("not enough base cases for expected task count")
     base_by_task = {case["task_id"]: case for case in base_cases}
+    original_by_task = {task_id: case["current_request"] for task_id, case in base_by_task.items()}
+    required_by_task: dict[str, tuple[str, ...]] = {}
+    if dependent is None:
+        no_history = "no-history"
+        expected_conditions = {no_history} | {
+            f"{history_type}-{target}"
+            for history_type in ("related", "unrelated")
+            for target in targets
+        }
+        request_by_task = original_by_task
+    else:
+        no_history = "dependent-no-history"
+        history_types = config["implementation_decisions"]["dependent_histories"]["history_types"]
+        expected_conditions = {no_history} | {
+            f"dependent-{history_type}-{target}"
+            for history_type in history_types
+            for target in targets
+        }
+        request_by_task = {}
+        for record in dependent:
+            task_id = record["task_id"]
+            if task_id not in base_by_task:
+                raise ValueError(f"unknown dependent task: {task_id}")
+            request_by_task[task_id] = record["dependent_request"]
+            required_by_task[task_id] = tuple(record["removed_details"])
+        base_by_task = {task_id: base_by_task[task_id] for task_id in request_by_task}
+    expected_total = expected_tasks * len(expected_conditions)
+    if len(base_by_task) < expected_tasks:
+        raise ValueError("not enough base cases for expected task count")
     case_ids: set[str] = set()
     condition_counts: Counter[str] = Counter()
     task_conditions: dict[str, set[str]] = {}
@@ -68,7 +95,7 @@ def validate_histories(
         case_ids.add(case_id)
         if task_id not in base_by_task:
             raise ValueError(f"unknown source task: {task_id}")
-        if case.get("current_request") != base_by_task[task_id]["current_request"]:
+        if case.get("current_request") != request_by_task[task_id]:
             raise ValueError(f"current_request changed for {case_id}")
         if case.get("split") != base_by_task[task_id]["split"]:
             raise ValueError(f"split changed for {case_id}")
@@ -77,7 +104,7 @@ def validate_histories(
         task_conditions.setdefault(task_id, set()).add(condition)
         condition_counts[condition] += 1
         history = case.get("history")
-        if condition == "no-history":
+        if condition == no_history:
             if history != []:
                 raise ValueError(f"No History case is nonempty: {case_id}")
             continue
@@ -126,7 +153,12 @@ def validate_histories(
         message_counts.append(len(history))
         own_request = case["current_request"]
         forbidden: set[str] | None = None
-        source_request = own_request
+        source_request = original_by_task[case["task_id"]]
+        required = required_by_task.get(case["task_id"], ())
+        if required:
+            positions = record.get("required_fact_message_index")
+            if not isinstance(positions, dict) or set(positions) != set(required):
+                raise ValueError(f"required-fact positions missing for {case_id}")
         if case["condition_id"].startswith("unrelated"):
             donor_id = record.get("donor_task_id")
             if donor_id not in base_by_task:
@@ -136,7 +168,10 @@ def validate_histories(
         quality_failures.extend(
             f"{case_id} {issue}"
             for issue in history_issues(
-                history, source_request=source_request, forbidden_terms=forbidden
+                history,
+                source_request=source_request,
+                forbidden_terms=forbidden,
+                required_facts=required,
             )
         )
         text = " " + " ".join(words(" ".join(m["content"] for m in history))) + " "
@@ -175,6 +210,7 @@ def validate_histories(
             "max": max(message_counts, default=0),
         },
         "gold_checked": gold is not None,
+        "dependent_requests": dependent is not None,
         "gold_skill_name_mentions_for_review": gold_mentions,
     }
 
@@ -206,6 +242,11 @@ def parse_args() -> argparse.Namespace:
         type=Path,
         help="optional gold file; skill-name mentions are reported for review only",
     )
+    parser.add_argument(
+        "--dependent-requests",
+        type=Path,
+        help="verify the separate history-dependent case file against these requests",
+    )
     parser.add_argument("--skip-tokenizer", action="store_true")
     parser.add_argument("--report", type=Path)
     return parser.parse_args()
@@ -231,6 +272,7 @@ def main() -> int:
             expected_tasks=args.expected_tasks,
             tokenizer=tokenizer,
             gold=read_jsonl(args.gold) if args.gold else None,
+            dependent=read_jsonl(args.dependent_requests) if args.dependent_requests else None,
         )
         if args.report:
             args.report.parent.mkdir(parents=True, exist_ok=True)

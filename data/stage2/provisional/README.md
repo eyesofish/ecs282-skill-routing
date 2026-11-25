@@ -61,6 +61,15 @@ Manual inspection found the same weaknesses as the v3.3 smoke review
 Unrelated histories share text with their donor task's Related history only
 up to the first rewritten turn, so treat them as independent texts.
 
+## Style Baseline
+
+`dev15_v3.3_style_report.json` counts the problems above with
+`scripts/data/history_style_report.py` (narrower patterns than the first
+manual scan): meta-talk in 10 histories, prompt echo in 1, lists in 6; 264 user
+turns opening with an acknowledgement, 19 that sound like the assistant; a bad
+first user turn in 58 of 90 histories; 63% of user turns open with "Could you"
+or "Would you". The v3.4 dev15 run is compared against these numbers.
+
 ## Planned Replacement
 
 v3.4 prompt and check fixes (meta-talk, "Sure," openings, role confusion), a

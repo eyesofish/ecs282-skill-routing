@@ -75,8 +75,13 @@ rewrites are normal. If one reason dominates every history (for example,
 "too short" on every turn), stop the cell and fix the cause instead of letting
 it burn GPU time. That is how the v3 → v3.1 change was found.
 
-If a history ends with `status=error`, rerun the same cell. Errors are
-retried, and successes are skipped.
+If a history ends with `status=error`, the smoke cell no longer stops the
+notebook (since v3.5): it prints the last rejected drafts of each failed
+history, and the output ZIP still contains `smoke_v3_rejected_drafts.jsonl`
+with every rejected draft, its reasons, and its position. Read them before
+rerunning, so a systematic problem is fixed instead of retried. Rerunning the
+cell retries errors and skips successes. The rejected-drafts files are for
+Person A only and are never model input.
 
 ### Manual review of the smoke test (required)
 
@@ -107,7 +112,7 @@ Decision:
 - **All 12 pass** → go to Phase B (15-dev-task run).
 - **Some fail** → describe the pattern in the review file. Change the prompt,
   skeleton, or checks **on your computer**, bump `config_id` (for example to
-  `history-generation-v3.4`), and add a regression test for the failure. Then
+  `history-generation-v3.6`), and add a regression test for the failure. Then
   rebuild the bundle and rerun Phase A from a **new** checkpoint (delete the
   old `smoke_v3_*` files or use a new prefix).
 
@@ -149,7 +154,18 @@ model is chosen. It does not replace the review above.
 
 The same two-process approach can be used later for the formal test run.
 
-## 4. Phase C — Formal Test Generation (Three Sessions)
+## 4. Phase C — Formal Test Generation (frozen v3.5, two sessions on two GPUs)
+
+**Current procedure (2026-11-24):** use `notebooks/stage2_formal_two_gpu_kaggle.ipynb`
+as described in `docs/history_generation_freeze.md`. Session 1 (`SESSION = 1`)
+generates main test tasks 1–30; session 2 (`SESSION = 2`, with the session-1
+checkpoints attached as a dataset) generates tasks 31–60 and the 60 dependent
+histories, then merges and verifies both sets (`formal_main_cases.jsonl`, 420
+cases; `formal_dependent_cases.jsonl`, 80 cases) and writes their SHA-256 to
+`formal_manifest.json`. The single-GPU three-session procedure below is kept
+for reference only.
+
+### Older single-GPU procedure (three sessions)
 
 Session 1: section 4 with `RUN_FORMAL_BATCH = True` and `FORMAL_TASK_OFFSET = 0`.
 Session 2: offset `20`. Session 3: offset `40`.
