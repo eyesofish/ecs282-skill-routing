@@ -219,18 +219,23 @@ def normalize_for_match(text: str) -> str:
 # period or a comma after the fact is fine.
 _FACT_LEFT = r"(?<![\w/\\])(?<!\w[.\-])"
 _FACT_RIGHT = r"(?![\w/\\])(?![.\-][\w/\\])"
-# An absolute path must also not be the tail of a relative or variable path:
-# `/tmp/work/../root/mass_report.json`, `./root/...`, `~/root/...`, and
-# `$DIR/root/...` name other files than `/root/mass_report.json`; so does a
-# drive letter (`C:/root/...`). A word before a colon (`path:/root/...`) is fine.
-_PATH_LEFT = r"(?<![\w/\\.~$\-])(?<!(?<!\w)[a-z]:)"
+# An absolute path must be a complete path literal (PR #20 review). It may only
+# start after whitespace or opening punctuation, so `/tmp/work/../root/...`,
+# `./root/...`, `~/root/...`, `$DIR/root/...`, `${WORK}/root/...`, and
+# `C:/root/...` name other files than `/root/mass_report.json`. It may only be
+# followed by whitespace or closing punctuation, so backups such as
+# `/root/mass_report.json~` or `.bak` do not count. A word before a colon
+# (`path:/root/...`) and `--output=/root/...` are fine.
+_PATH_LEFT = r"(?:^|(?<=[\s(\[{=:,;<>|*]))(?<!(?<!\w)[a-z]:)"
+_PATH_RIGHT = r"(?=$|[\s,;:!?)\]}*<>|]|\.(?![\w/\\~]))"
 
 
 @lru_cache(maxsize=None)
 def _fact_pattern(fact: str) -> re.Pattern[str]:
     normalized = normalize_for_match(fact)
-    left = _PATH_LEFT if normalized[:1] in ("/", "\\") else _FACT_LEFT
-    return re.compile(left + re.escape(normalized) + _FACT_RIGHT)
+    if normalized[:1] in ("/", "\\"):
+        return re.compile(_PATH_LEFT + re.escape(normalized) + _PATH_RIGHT)
+    return re.compile(_FACT_LEFT + re.escape(normalized) + _FACT_RIGHT)
 
 
 def missing_required_facts(text: str, required_facts) -> list[str]:

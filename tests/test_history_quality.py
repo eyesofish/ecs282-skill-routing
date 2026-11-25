@@ -205,6 +205,9 @@ class V34RulesTest(unittest.TestCase):
             "Use ~/root/mass_report.json.",
             "Use $WORK/root/mass_report.json.",
             "Use C:/root/mass_report.json.",                   # drive letter
+            "Write it to /root/mass_report.json~ now.",        # editor backup file
+            "Use ${WORK}/root/mass_report.json.",              # unresolved variables
+            "Use $(pwd)/root/mass_report.json.",
             "Use d:\\root\\..\\../root/mass_report.json.",
         ):
             self.assertEqual(missing_required_facts(text, (path,)), [path], text)
@@ -221,6 +224,8 @@ class V34RulesTest(unittest.TestCase):
             "Write it to\n  /ROOT/MASS_REPORT.JSON now.",
             "Use path:/root/mass_report.json as the output.",   # a word before the colon
             "Use --output=/root/mass_report.json here.",
+            "Write it to **/root/mass_report.json** now.",
+            "/root/mass_report.json is the output.",
         ):
             self.assertEqual(missing_required_facts(text, (path,)), [], text)
         self.assertEqual(missing_required_facts("Set nthreads=4, then run.", ("nthreads=4",)), [])

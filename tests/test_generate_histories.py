@@ -504,7 +504,8 @@ class DependentHistoryTest(unittest.TestCase):
         good["config_id"] = CONFIG_ID
         self.assertTrue(checkpoint_success_is_safe(good, job, CONFIG_ID))
 
-        for wrong in ("/root/mass_report.json.bak", "/tmp/work/../root/mass_report.json"):
+        for wrong in ("/root/mass_report.json.bak", "/tmp/work/../root/mass_report.json",
+                      "/root/mass_report.json~", "${WORK}/root/mass_report.json"):
             with self.subTest(wrong=wrong):
 
                 class WrongPathModel(RequiredFactModel):

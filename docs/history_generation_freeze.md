@@ -12,7 +12,7 @@ regeneration.
 | Config | `data/config/history_generation_v1.json`, `config_id` `history-generation-v3.5`, `freeze.status` `frozen` |
 | Model and tokenizer | `Qwen/Qwen2.5-3B-Instruct` at revision `aa8e72537993ba99e69dfaafa59ed015b17504d1` |
 | Prompts | `prompts/history/v3/turn.md` (`history-v3.5`), `prompts/history/v3/skeleton.json` (`history-skeleton-v3.4`) |
-| Quality rules | `scripts/data/history_quality.py` (required facts match whole paths, identifiers, and numbers only) |
+| Quality rules | `scripts/data/history_quality.py` (required facts match whole paths, identifiers, and numbers only; an absolute-path fact must be a complete path literal, tightened on 2026-11-25 after the PR #20 review, before any formal history was generated; this affects only the dependent histories, so main generation and `config_id` are unchanged) |
 | Inputs | `data/stage2/test_no_history_cases.jsonl`, `test_fact_cards.jsonl`, `unrelated_donors.json`, `history_dependent_requests.jsonl` |
 | Length | Qwen tokens of message content only, target ±5% (500 → 475–525, 2,000 → 1,900–2,100, 4,000 → 3,800–4,200) |
 | Seed | 282; greedy decoding, sampled retries (temperature 0.7, top-p 0.9) |
