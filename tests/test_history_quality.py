@@ -204,6 +204,8 @@ class V34RulesTest(unittest.TestCase):
             "Use ./root/mass_report.json.",
             "Use ~/root/mass_report.json.",
             "Use $WORK/root/mass_report.json.",
+            "Use C:/root/mass_report.json.",                   # drive letter
+            "Use d:\\root\\..\\../root/mass_report.json.",
         ):
             self.assertEqual(missing_required_facts(text, (path,)), [path], text)
             # The copy-check exemption must not strip it either.
@@ -217,6 +219,8 @@ class V34RulesTest(unittest.TestCase):
             "Write it to `/root/mass_report.json`, then stop.",
             "Write it to (/root/mass_report.json) at the end?",
             "Write it to\n  /ROOT/MASS_REPORT.JSON now.",
+            "Use path:/root/mass_report.json as the output.",   # a word before the colon
+            "Use --output=/root/mass_report.json here.",
         ):
             self.assertEqual(missing_required_facts(text, (path,)), [], text)
         self.assertEqual(missing_required_facts("Set nthreads=4, then run.", ("nthreads=4",)), [])

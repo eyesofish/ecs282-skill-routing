@@ -221,8 +221,9 @@ _FACT_LEFT = r"(?<![\w/\\])(?<!\w[.\-])"
 _FACT_RIGHT = r"(?![\w/\\])(?![.\-][\w/\\])"
 # An absolute path must also not be the tail of a relative or variable path:
 # `/tmp/work/../root/mass_report.json`, `./root/...`, `~/root/...`, and
-# `$DIR/root/...` name other files than `/root/mass_report.json`.
-_PATH_LEFT = r"(?<![\w/\\.~$\-])"
+# `$DIR/root/...` name other files than `/root/mass_report.json`; so does a
+# drive letter (`C:/root/...`). A word before a colon (`path:/root/...`) is fine.
+_PATH_LEFT = r"(?<![\w/\\.~$\-])(?<!(?<!\w)[a-z]:)"
 
 
 @lru_cache(maxsize=None)
