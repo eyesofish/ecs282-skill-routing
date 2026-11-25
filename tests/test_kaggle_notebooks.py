@@ -10,6 +10,8 @@ import contextlib
 import io
 import json
 import pathlib
+import shutil
+import zipfile
 import tempfile
 import types
 import unittest
@@ -173,6 +175,52 @@ class FormalNotebookTest(unittest.TestCase):
             seeded = sorted(p.name for p in output.iterdir())
         self.assertEqual(seeded, ["formal_main-a_gpu0_checkpoint.jsonl", "formal_main-a_gpu1_checkpoint.jsonl"])
 
+    def test_retry_survives_legacy_checkpoint_and_only_verified_sets_ship(self):
+        from scripts.data.generate_histories import latest_checkpoint_records
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            uploads, output = root / "input", root / "output"
+            uploads.mkdir()
+            output.mkdir()
+            tasks = sorted(json.loads(line)["task_id"] for line in Path(
+                "data/stage2/test_no_history_cases.jsonl").read_text("utf-8").splitlines())
+            def record(task, status):
+                return json.dumps(dict(task_id=task, case_id=task + "__related-500__v1",
+                                       status=status)) + "\n"
+
+            stale = record(tasks[0], "error")
+            for gpu in (0, 1):
+                (uploads / f"formal_main-a_gpu{gpu}_checkpoint.jsonl").write_text(
+                    stale + record(tasks[15], "success"))
+            ns, _ = self.run_settings(uploads, output, 2)
+            shard = ns["shard_checkpoint"]
+            with shard("main-a", "0").open("a") as stream:
+                stream.write(record(tasks[0], "success"))
+            for part in ("main-b", "dependent"):
+                for gpu in ("0", "1"):
+                    shard(part, gpu).touch()
+
+            def run(command, **kwargs):
+                if "--output-cases" in command:
+                    Path(command[command.index("--output-cases") + 1]).write_text("{}\n")
+                failed = "--cases" in command and "--dependent-requests" in command
+                return types.SimpleNamespace(returncode=int(failed))
+
+            (output / "formal_dependent_cases.jsonl").write_text("old delivery")
+            ns.update(json=json, hashlib=__import__("hashlib"), sys=__import__("sys"),
+                      subprocess=types.SimpleNamespace(run=run), CONFIG_ID="test",
+                      shutil=shutil, SESSION=2)
+            exec(cell_containing("SETS = {", FORMAL_NOTEBOOK), ns)
+            archive_cell = cell_containing("shutil.make_archive", FORMAL_NOTEBOOK)
+            exec(archive_cell.replace("/kaggle/working/", root.as_posix() + "/"), ns)
+            with self.subTest("delivery"), zipfile.ZipFile(ns["archive"]) as archive:
+                self.assertIn("formal_main_cases.jsonl", archive.namelist())
+                self.assertNotIn("formal_dependent_cases.jsonl", archive.namelist())
+                self.assertIn("formal_dependent_checkpoint.jsonl", archive.namelist())
+            records = latest_checkpoint_records(output / "formal_main_checkpoint.jsonl")
+            self.assertEqual([r["status"] for r in records.values()], ["success", "success"])
+
     def test_merge_skips_incomplete_sets_and_verifies_dependent_cases_separately(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -181,10 +229,10 @@ class FormalNotebookTest(unittest.TestCase):
             output.mkdir()
             namespace, _ = self.run_settings(root / "input", output, 2)
             for gpu in ("0", "1"):  # only the dependent part is available
-                namespace["shard_checkpoint"]("dependent", gpu).write_text("{}\n", encoding="utf-8")
+                namespace["shard_checkpoint"]("dependent", gpu).touch()
 
             def write_cases() -> None:
-                (output / "formal_dependent_cases.jsonl").write_text("{}\n" * 80, encoding="utf-8")
+                (output / "candidate_dependent.jsonl").write_text("{}\n" * 80, encoding="utf-8")
 
             fake = FakeSubprocess(0, write_cases)
             namespace.update({"json": json, "hashlib": __import__("hashlib"), "sys": types.SimpleNamespace(executable="python"),
