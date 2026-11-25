@@ -3,6 +3,13 @@
 For directory ownership and reading order, start with [PROJECT_GUIDE.md](PROJECT_GUIDE.md).
 Resource preparation commands are maintained in [retrieval-usage.md](retrieval-usage.md).
 
+2026-11-24 followup: [historical scorer selection and C #16 revalidation](reviews/person-b-followup-2026-11-24.md).
+The historical scorer now launches from its pinned snapshot, with absolute
+input/output paths; Stage 1 is 5/5 and all saved dev per-case metrics are
+unchanged. C's `cc8bfa0` diagnostic fix passes 170 tests and two real damaged
+cache checks. [English report and slide contribution for #24](report/person-b-diagnostic-section.md)
+is ready for method/slide 7 integration; formal diagnostic results await #21.
+
 ## Versions and scope
 
 Current integration review (2026-11-22, Pacific time): main / C PR #13 at

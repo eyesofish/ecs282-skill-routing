@@ -2,6 +2,12 @@
 
 Run on 2026-11-17. These results use **all 79,141 candidates**, not the earlier toy fixture.
 
+The [2026-11-24 followup](reviews/person-b-followup-2026-11-24.md) fixes historical
+scorer selection after main integration, reruns Stage 1 and rescores the saved
+dev predictions. All per-case results and metrics below are unchanged; latency
+was not remeasured. Later Go integration is documented separately in that
+followup and the C review reports.
+
 Settings and immutable A/C, dataset and model revisions: `../experiments/person_b_v2.json`.
 Usage, exact commands, prediction format and external dependencies: [B_HANDOFF.md](B_HANDOFF.md).
 

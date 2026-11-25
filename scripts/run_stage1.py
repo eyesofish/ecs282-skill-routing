@@ -16,12 +16,16 @@ A = ROOT / ".cache/teammates/a"
 
 
 def score(cases, predictions, gold, output):
-    env = dict(os.environ, PYTHONPATH=str(A))
+    # With python -m, cwd precedes PYTHONPATH. Launch from the selected A
+    # snapshot so an importable current evaluator cannot replace the pin.
+    snapshot = A.resolve()
+    cases, predictions, gold, output = (Path(path).resolve() for path in (cases, predictions, gold, output))
+    env = dict(os.environ, PYTHONPATH=str(snapshot))
     subprocess.run([sys.executable, "-m", "src.evaluation.evaluate_predictions", "--cases", str(cases),
                     "--gold", str(gold), "--predictions", str(predictions),
-                    "--candidates", str(ROOT / ".cache/dataset/candidates.jsonl"),
-                    "--output", str(output)], env=env, cwd=ROOT, check=True)
-    return json.loads(output.read_text())
+                    "--candidates", str((ROOT / ".cache/dataset/candidates.jsonl").resolve()),
+                    "--output", str(output)], env=env, cwd=snapshot, check=True)
+    return json.loads(output.read_text(encoding="utf-8"))
 
 
 def main():
