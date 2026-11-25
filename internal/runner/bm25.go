@@ -21,13 +21,14 @@ var bm25Bridge string
 
 // QueryAudit records B's tokenizer and ranking measurements and C's round trip.
 type QueryAudit struct {
-	EffectiveQuery     string  `json:"effective_query"`
-	QueryTokensBefore  int     `json:"query_tokens_before"`
-	QueryTokensAfter   int     `json:"query_tokens_after"`
-	Truncated          bool    `json:"truncated"`
-	PoolSize           int     `json:"pool_size"`
-	RetrievalLatencyMS float64 `json:"retrieval_latency_ms"`
-	CallerLatencyMS    float64 `json:"caller_latency_ms"`
+	Window             *WindowAudit `json:"window,omitempty"`
+	EffectiveQuery     string       `json:"effective_query"`
+	QueryTokensBefore  int          `json:"query_tokens_before"`
+	QueryTokensAfter   int          `json:"query_tokens_after"`
+	Truncated          bool         `json:"truncated"`
+	PoolSize           int          `json:"pool_size"`
+	RetrievalLatencyMS float64      `json:"retrieval_latency_ms"`
+	CallerLatencyMS    float64      `json:"caller_latency_ms"`
 }
 
 // BM25 owns a single sequential Python session, including its loaded index.
@@ -104,29 +105,44 @@ func startBM25(ctx context.Context, cmd *exec.Cmd, timeout time.Duration) (*BM25
 }
 
 type bm25Request struct {
-	ID     string `json:"request_id"`
-	Query  string `json:"query"`
-	Method string `json:"method"`
-	TopK   int    `json:"top_k"`
+	ID       string     `json:"request_id"`
+	Query    string     `json:"query"`
+	Method   string     `json:"method"`
+	TopK     int        `json:"top_k"`
+	Strategy string     `json:"strategy,omitempty"`
+	History  *[]Message `json:"history,omitempty"`
 }
 
 type bm25Response struct {
-	ID        string   `json:"request_id"`
-	Status    string   `json:"status"`
-	IDs       []string `json:"ranked_skill_ids"`
-	Error     *Failure `json:"error"`
-	Effective *string  `json:"effective_query"`
-	Before    int      `json:"query_tokens_before"`
-	After     int      `json:"query_tokens_after"`
-	Truncated *bool    `json:"truncated"`
-	Pool      int      `json:"pool_size"`
-	Latency   *float64 `json:"retrieval_latency_ms"`
+	Window    *WindowAudit `json:"window"`
+	ID        string       `json:"request_id"`
+	Status    string       `json:"status"`
+	IDs       []string     `json:"ranked_skill_ids"`
+	Error     *Failure     `json:"error"`
+	Effective *string      `json:"effective_query"`
+	Before    int          `json:"query_tokens_before"`
+	After     int          `json:"query_tokens_after"`
+	Truncated *bool        `json:"truncated"`
+	Pool      int          `json:"pool_size"`
+	Latency   *float64     `json:"retrieval_latency_ms"`
 }
 
 func (b *BM25) Retrieve(ctx context.Context, query string, topK int) ([]string, error) {
+	return b.retrieve(ctx, bm25Request{Query: query, TopK: topK})
+}
+
+func (b *BM25) RetrieveWindow(ctx context.Context, query string, history []Message, topK int) ([]string, error) {
+	if history == nil {
+		history = []Message{}
+	}
+	return b.retrieve(ctx, bm25Request{Query: query, TopK: topK, Strategy: "fixed_window", History: &history})
+}
+
+func (b *BM25) retrieve(ctx context.Context, req bm25Request) ([]string, error) {
 	b.audit = nil
 	b.sequence++
-	req := bm25Request{ID: strconv.FormatUint(b.sequence, 10), Query: query, Method: "bm25", TopK: topK}
+	req.ID = strconv.FormatUint(b.sequence, 10)
+	req.Method = "bm25"
 	var response bm25Response
 	started := time.Now()
 	if err := b.exchange(ctx, &req, &response); err != nil {
@@ -143,7 +159,7 @@ func (b *BM25) Retrieve(ctx context.Context, query string, topK int) ([]string, 
 	b.audit = &QueryAudit{
 		EffectiveQuery: *response.Effective, QueryTokensBefore: response.Before, QueryTokensAfter: response.After,
 		Truncated: *response.Truncated, PoolSize: response.Pool, RetrievalLatencyMS: *response.Latency,
-		CallerLatencyMS: time.Since(started).Seconds() * 1000,
+		CallerLatencyMS: time.Since(started).Seconds() * 1000, Window: response.Window,
 	}
 	return response.IDs, nil
 }
@@ -173,6 +189,12 @@ func (r bm25Response) validate(req bm25Request, knownPoolSize int) error {
 	if r.Effective == nil || r.Truncated == nil || r.Latency == nil || *r.Latency < 0 ||
 		r.Before <= 0 || r.After != min(r.Before, 256) || *r.Truncated != (r.After < r.Before) {
 		return errors.New("missing or inconsistent query audit")
+	}
+	if req.Strategy == "fixed_window" {
+		return r.Window.validate(req, r.Before)
+	}
+	if r.Window != nil {
+		return errors.New("unexpected fixed_window audit for ordinary query")
 	}
 	return nil
 }

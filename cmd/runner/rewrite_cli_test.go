@@ -105,6 +105,7 @@ func TestDeepSeekCLIRejectsMissingKeyAndInvalidRewriteFlagsBeforeCreatingOutput(
 		{"blank model", "offline", []string{"--strategy", "query_rewriting", "--rewrite-model", "  "}},
 		{"zero timeout", "offline", []string{"--strategy", "query_rewriting", "--rewrite-timeout", "0s"}},
 		{"rewrite flag in query only", "", []string{"--strategy", "query_only", "--rewrite-model", "deepseek-flash"}},
+		{"rewrite flag in fixed window", "", []string{"--strategy", "fixed_window", "--rewrite-timeout", "1m"}},
 		{"unknown strategy", "", []string{"--strategy", "other"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
