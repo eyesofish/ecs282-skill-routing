@@ -1,10 +1,11 @@
-"""Serve Person B's BM25 interface over the runner's UTF-8 JSONL pipes."""
+"""Serve Person B's retrieval interface over the runner's UTF-8 JSONL pipes."""
 
 import argparse
 import json
 import os
 from pathlib import Path
 import sys
+import traceback
 
 
 TOKENIZER_REVISION = "d128750597153bb5987e10b1c3493a34e5a4502a"
@@ -70,9 +71,12 @@ def serve(args, output):
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
     from skill_retrieval.api import SkillSearch
 
+    runtime = {} if args.cache_dir is None else {
+        "device": args.device, "batch_size": args.batch_size, "num_threads": args.num_threads,
+    }
     search = SkillSearch.from_paths(
         candidates=args.candidates, model_dir=args.model_dir,
-        revision=TOKENIZER_REVISION, cache_dir=None,
+        revision=TOKENIZER_REVISION, cache_dir=args.cache_dir, **runtime,
     )
     print('{"status":"ready"}', file=output, flush=True)
     for line in sys.stdin:
@@ -96,11 +100,21 @@ def main():
     parser.add_argument("--retrieval-repo", required=True)
     parser.add_argument("--candidates", required=True)
     parser.add_argument("--model-dir", required=True)
+    parser.add_argument("--cache-dir")
+    parser.add_argument("--device", default="cpu")
+    parser.add_argument("--batch-size", type=int, default=32)
+    parser.add_argument("--num-threads", type=int, default=6)
     args = parser.parse_args()
     # Protect the protocol from both print() and native libraries writing to fd 1.
     with os.fdopen(os.dup(sys.stdout.fileno()), "w", encoding="utf-8", newline="\n") as protocol:
         os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
-        serve(args, protocol)
+        try:
+            serve(args, protocol)
+        except Exception:
+            # Go aborts the worker immediately after protocol EOF. Emit the
+            # root cause while the protocol is still open, before unwinding.
+            traceback.print_exc(file=sys.stderr)
+            raise SystemExit(1) from None
 
 
 if __name__ == "__main__":

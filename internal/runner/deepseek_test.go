@@ -78,6 +78,9 @@ func TestDeepSeekRequestAndAudit(t *testing.T) {
 			json.Unmarshal(fields["current_request"], &gotCurrent) != nil || gotCurrent != current || !reflect.DeepEqual(history, gotHistory) {
 			t.Error("expected exactly the original ordered history and request")
 		}
+		// A local round trip can be shorter than one Windows clock tick.
+		// Make the positive-duration assertion below exercise a measurable call.
+		time.Sleep(20 * time.Millisecond)
 		fmt.Fprint(w, rewriteResponse)
 	})
 	before := time.Now().UTC()
