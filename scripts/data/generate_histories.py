@@ -42,6 +42,7 @@ from scripts.data.create_fact_cards import FactCardError, validate_fact_cards
 from scripts.data.create_stage1_cases import write_jsonl
 from scripts.data.history_quality import (
     clean_turn,
+    hard_issues,
     history_issues,
     missing_required_facts,
     strip_user_acknowledgement,
@@ -496,8 +497,12 @@ class TurnWriter:
         settings: GenerationSettings,
         stats: Counter[str] | None = None,
         draft_log: list[dict] | None = None,
+        fallback: bool = False,
     ):
         self.job = job
+        # Quality fallback: when every draft of a turn fails, keep the draft
+        # with the fewest problems if none of them is a hard problem.
+        self.fallback = fallback
         # Rejected drafts with their reasons, for Person A's diagnosis only.
         self.draft_log = draft_log
         self.template = template
@@ -556,6 +561,7 @@ class TurnWriter:
         # extension makes up the remaining length.
         floor = min(minimum, max(1, target_tokens // 2))
         reasons: list[str] = []
+        best: tuple[int, int, str] | None = None
         for attempt in range(settings.max_turn_attempts):
             prompt = render_turn_prompt(
                 self.template,
@@ -615,10 +621,16 @@ class TurnWriter:
                 reasons.append(f"it was too short; write about {target_words} words")
             if not reasons:
                 return text
+            if text and not hard_issues(reasons):
+                candidate = (len(reasons), attempt, text)
+                if best is None or candidate[:2] < best[:2]:
+                    best = candidate
             self._reject(
                 reasons, text=text or cleaned or raw, speaker=speaker,
                 message_index=len(history), turn_attempt=attempt + 1,
             )
+        if self.fallback and best is not None:
+            return best[2]
         raise GenerationError(
             f"{speaker} turn failed {settings.max_turn_attempts} times: "
             + "; ".join(reasons)
@@ -636,9 +648,12 @@ def assemble_history(
     offset: int = 0,
     stats: Counter[str] | None = None,
     draft_log: list[dict] | None = None,
+    fallback: bool = False,
 ) -> list[dict[str, str]]:
     """Build one history whose summed token count is inside [lower, upper]."""
-    writer = TurnWriter(job, template, tokenizer, generate, settings, stats, draft_log)
+    writer = TurnWriter(
+        job, template, tokenizer, generate, settings, stats, draft_log, fallback=fallback
+    )
     history: list[dict[str, str]] = []
     counts: list[int] = []
     pair_minimum = settings.user_min + settings.assistant_min
@@ -741,12 +756,20 @@ def generate_one(
     max_history_attempts: int,
     first_attempt: int = 1,
     draft_log: list[dict] | None = None,
+    quality_fallback: bool = False,
 ) -> dict:
     """Generate one history, retrying the whole history with a new rotation.
 
     ``first_attempt`` > 1 continues after attempts recorded in an earlier run.
     Each attempt number selects a different goal rotation, so a retry of a
     failed history does not repeat the same deterministic failure.
+
+    ``quality_fallback`` (decided 2026-11-25 so that every case exists): the
+    attempts keep the least-bad draft of a turn that fails every rewrite,
+    unless its problems are hard ones (``hard_issues``). Length, leakage, and
+    required facts are still enforced. A history that needed this is saved
+    with ``quality_fallback: true`` and its remaining ``quality_issues``.
+    Callers use it only after the normal retry rounds have failed.
     """
     if first_attempt < 1:
         raise ValueError("first_attempt must be at least 1")
@@ -774,6 +797,7 @@ def generate_one(
             history = assemble_history(
                 job, template, skeleton, tokenizer, generate, settings,
                 offset=attempt - 1, stats=stats, draft_log=drafts,
+                fallback=quality_fallback,
             )
             validate_history_structure(history)
             leakage = find_history_leakage(history, job.current_request)
@@ -801,6 +825,18 @@ def generate_one(
             if job.required_facts
             else {}
         )
+        # Only the fallback re-checks here; a normal success is unchanged.
+        remaining = history_issues(
+            history,
+            source_request=job.source_request,
+            forbidden_terms=set(job.forbidden_terms) or None,
+            required_facts=job.required_facts,
+        ) if quality_fallback else []
+        if remaining:
+            if hard_issues(remaining):
+                errors.append("history check failed: " + "; ".join(remaining[:3]))
+                continue
+            extra.update({"quality_fallback": True, "quality_issues": remaining})
         return {
             **base_record,
             **extra,
@@ -864,8 +900,14 @@ def next_history_attempt(record: dict | None, config_id: str) -> int:
     return 1
 
 
-def checkpoint_success_is_safe(record: dict, job: HistoryJob, config_id: str) -> bool:
-    """Reuse a saved success only if it came from this config and still passes."""
+def checkpoint_success_is_safe(
+    record: dict, job: HistoryJob, config_id: str, *, quality_fallback: bool = False
+) -> bool:
+    """Reuse a saved success only if it came from this config and still passes.
+
+    A flagged quality-fallback success counts only with ``quality_fallback``,
+    and then only its hard problems disqualify it.
+    """
     if record.get("status") != "success" or record.get("config_id") != config_id:
         return False
     try:
@@ -874,12 +916,15 @@ def checkpoint_success_is_safe(record: dict, job: HistoryJob, config_id: str) ->
         return False
     if find_history_leakage(history, job.current_request):
         return False
-    return not history_issues(
+    issues = history_issues(
         history,
         source_request=job.source_request,
         forbidden_terms=set(job.forbidden_terms) or None,
         required_facts=job.required_facts,
     )
+    if record.get("quality_fallback"):
+        return quality_fallback and not hard_issues(issues)
+    return not issues
 
 
 def materialize_cases(
@@ -1047,6 +1092,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--task-limit", type=int)
     parser.add_argument("--task-offset", type=int, default=0)
     parser.add_argument("--retry-errors", action="store_true")
+    parser.add_argument(
+        "--quality-fallback",
+        action="store_true",
+        help="after the normal retry rounds: regenerate failed histories keeping the "
+        "least-bad draft of a failing turn (flagged in the metadata), and accept "
+        "such flagged histories when resuming or materializing",
+    )
     parser.add_argument("--allow-cpu", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--materialize-only", action="store_true")
@@ -1123,7 +1175,10 @@ def main() -> int:
             failures = [
                 job.case_id
                 for job in jobs
-                if not checkpoint_success_is_safe(latest.get(job.case_id, {}), job, config_id)
+                if not checkpoint_success_is_safe(
+                    latest.get(job.case_id, {}), job, config_id,
+                    quality_fallback=args.quality_fallback,
+                )
             ]
             if failures:
                 raise GenerationError(
@@ -1148,7 +1203,9 @@ def main() -> int:
         skeleton = read_json(Path(decisions["prompts"]["skeleton"]))
         for index, job in enumerate(jobs, start=1):
             existing = latest.get(job.case_id)
-            if existing and checkpoint_success_is_safe(existing, job, config_id):
+            if existing and checkpoint_success_is_safe(
+                existing, job, config_id, quality_fallback=args.quality_fallback
+            ):
                 print(f"[{index}/{len(jobs)}] skip {job.case_id}: success")
                 continue
             if existing and existing.get("status") == "error" and not args.retry_errors:
@@ -1174,6 +1231,7 @@ def main() -> int:
                 max_history_attempts=generation["max_history_attempts"],
                 first_attempt=first_attempt,
                 draft_log=drafts,
+                quality_fallback=args.quality_fallback,
             )
             if args.rejected_drafts and drafts:
                 args.rejected_drafts.parent.mkdir(parents=True, exist_ok=True)
@@ -1203,6 +1261,8 @@ def main() -> int:
                 if record["status"] == "success"
                 else f"error={record['error']}"
             )
+            if record.get("quality_fallback"):
+                detail += f" QUALITY_FALLBACK issues={len(record['quality_issues'])}"
             top_reasons = list(record["rejection_reasons"].items())[:3]
             if top_reasons:
                 detail += " top_rejections=" + "; ".join(
@@ -1217,7 +1277,10 @@ def main() -> int:
         failures = [
             job.case_id
             for job in jobs
-            if not checkpoint_success_is_safe(latest.get(job.case_id, {}), job, config_id)
+            if not checkpoint_success_is_safe(
+                    latest.get(job.case_id, {}), job, config_id,
+                    quality_fallback=args.quality_fallback,
+                )
         ]
         if failures:
             print(f"error: {len(failures)} histories are not successful", file=sys.stderr)

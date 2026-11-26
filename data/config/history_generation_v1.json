@@ -81,6 +81,7 @@
     "generator_comparison": "not run; Qwen2.5-3B-Instruct is kept because v3.5 meets the dev quality targets and the schedule does not allow another dev cycle",
     "dependent_dev_practice_run": "not run; required-fact placement and matching are covered by unit tests and synthetic end-to-end runs, and the formal verifier rejects any dependent history that misses a required fact",
     "known_issue": "the user-doubt rule can reject correct restatements that contrast two formats ('instead of'); such histories are retried with --retry-errors and, if they still fail, reported to the team instead of changing the config",
-    "rule": "no changes to config, prompts, skeleton, quality rules, or fact cards after this point; any change needs a new config_id and a full regeneration"
+    "rule": "no changes to config, prompts, skeleton, quality rules, or fact cards after this point; any change needs a new config_id and a full regeneration",
+    "quality_fallback": "added 2026-11-25 by Person A after formal session 1 (153/180 main histories passed; 27 failed every retry round), because Persons B and C need complete case files now: a history that still fails after the normal retry rounds is regenerated keeping the least-bad draft of each failing turn, unless the problem is a hard one (missing required fact, answer-management words, non-English text, speaker label, cut-off sentence); length, leakage, and required facts are still enforced; such histories are flagged quality_fallback in the metadata (with their quality_issues) so analyses can exclude them; normal generation and every earlier success are unchanged, so config_id stays"
   }
 }

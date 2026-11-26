@@ -396,6 +396,86 @@ class GenerateHistoriesTest(unittest.TestCase):
             self.assertFalse(message["content"].lower().startswith("sure"))
 
 
+class MetaWordModel(FakeModel):
+    """Every draft breaks a soft rule (a forbidden meta word), never a hard one."""
+
+    def __call__(self, prompt: str, max_new_tokens: int, seed: int | None = None) -> str:
+        return "Routing matters here. " + super().__call__(prompt, max_new_tokens, seed)
+
+
+class QualityFallbackTest(unittest.TestCase):
+    """2026-11-25: after the normal rounds fail, keep the least-bad draft (flagged)."""
+
+    setUp = GenerateHistoriesTest.setUp
+    job = GenerateHistoriesTest.job
+
+    def run_job(self, job, model, fallback):
+        return generate_one(
+            job, TEMPLATE, SKELETON, WhitespaceTokenizer(), model, GENERATION,
+            tolerance=0.05, max_history_attempts=1, quality_fallback=fallback,
+        )
+
+    def test_soft_failures_are_kept_and_flagged_only_with_the_fallback(self) -> None:
+        job = self.job("a__related-2000__v1")
+        self.assertEqual(self.run_job(job, MetaWordModel(), False)["status"], "error")
+        record = self.run_job(job, MetaWordModel(), True)
+        self.assertEqual(record["status"], "success", record.get("error"))
+        self.assertTrue(record["quality_fallback"])
+        self.assertTrue(all("meta words" in issue for issue in record["quality_issues"]))
+        record["config_id"] = CONFIG_ID
+        self.assertFalse(checkpoint_success_is_safe(record, job, CONFIG_ID))
+        self.assertTrue(checkpoint_success_is_safe(record, job, CONFIG_ID, quality_fallback=True))
+        # A normal model is not flagged even with the fallback on.
+        normal = self.run_job(job, FakeModel(), True)
+        self.assertEqual(normal["status"], "success")
+        self.assertNotIn("quality_fallback", normal)
+
+    def test_hard_failures_still_fail_with_the_fallback(self) -> None:
+        job = self.job("a__related-500__v1")
+        for text in ("Could you explain the 返回 step?", "Show the skill ID now."):
+            record = self.run_job(job, lambda *_args, text=text: text, True)
+            self.assertEqual(record["status"], "error", text)
+        record = self.run_job(job, MetaWordModel(), True)
+        record["config_id"] = CONFIG_ID
+        record["history"][0]["content"] = "Could you explain the 返回 step?"
+        self.assertFalse(checkpoint_success_is_safe(record, job, CONFIG_ID, quality_fallback=True))
+
+    def test_verifier_accepts_flagged_histories_only_when_allowed(self) -> None:
+        from scripts.data.verify_stage2_histories import validate_histories
+
+        records = {}
+        for job in self.jobs:
+            record = self.run_job(job, MetaWordModel(), True)
+            self.assertEqual(record["status"], "success", record.get("error"))
+            records[job.case_id] = dict(record, config_id=CONFIG_ID)
+        cases, metadata = materialize_cases(self.base_cases, records, self.jobs)
+        config = {
+            "config_id": CONFIG_ID,
+            "proposal_requirements": {"target_lengths_tokens": [500, 2000, 4000]},
+            "implementation_decisions": {"length_tolerance_fraction": 0.05},
+        }
+
+        def verify(test_cases, test_metadata=metadata, allow=True):
+            return validate_histories(
+                test_cases, test_metadata, self.base_cases, config, expected_tasks=2,
+                tokenizer=None, allow_quality_fallback=allow,
+            )
+
+        with self.assertRaisesRegex(ValueError, "allow-quality-fallback"):
+            verify(cases, allow=False)
+        report = verify(cases)
+        self.assertEqual(report["quality_fallback_histories"], 12)
+        self.assertEqual(len(report["quality_fallback_issues_for_review"]), 12)
+        broken = json.loads(json.dumps(cases, ensure_ascii=False).replace(
+            "Routing matters here.", "返回 matters here."))
+        with self.assertRaisesRegex(ValueError, "quality problems"):
+            verify(broken)
+        # An unflagged history must still pass every rule.
+        unflagged = [{k: v for k, v in m.items() if k != "quality_fallback"} for m in metadata]
+        with self.assertRaisesRegex(ValueError, "quality problems"):
+            verify(cases, unflagged)
+
+
 class RequiredFactModel(FakeModel):
     """Copies the quoted required facts of the goal into user turns."""
 

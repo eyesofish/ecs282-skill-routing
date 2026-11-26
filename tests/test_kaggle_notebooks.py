@@ -233,6 +233,8 @@ class FormalNotebookTest(unittest.TestCase):
 
             def write_cases() -> None:
                 (output / "candidate_dependent.jsonl").write_text("{}\n" * 80, encoding="utf-8")
+                (output / "formal_dependent_metadata.jsonl").write_text(
+                    '{"quality_fallback": true}\n' + "{}\n" * 59, encoding="utf-8")
 
             fake = FakeSubprocess(0, write_cases)
             namespace.update({"json": json, "hashlib": __import__("hashlib"), "sys": types.SimpleNamespace(executable="python"),
@@ -244,10 +246,54 @@ class FormalNotebookTest(unittest.TestCase):
         self.assertIn("main: skipped", printed.getvalue())
         self.assertEqual(list(manifest["sets"]), ["dependent"])
         self.assertEqual(manifest["sets"]["dependent"]["cases"], 80)
+        self.assertEqual(manifest["sets"]["dependent"]["quality_fallback_histories"], 1)
         self.assertEqual(len(fake.commands), 2)
         for command in fake.commands:  # materialize and verify both use the dependent requests
             self.assertIn("--dependent-requests", command)
         self.assertIn("20", fake.commands[1])
+        self.assertIn("--quality-fallback", fake.commands[0])
+        self.assertIn("--allow-quality-fallback", fake.commands[1])
+
+    def test_session_two_runs_a_quality_fallback_round_for_session_one_failures(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            upload = root / "input" / "formal-session1"
+            upload.mkdir(parents=True)
+            records = {"0": [{"case_id": "x__related-500__v1", "status": "error"},
+                             {"case_id": "x__related-500__v1", "status": "success"}],
+                       "1": [{"case_id": "y__related-500__v1", "status": "error"}]}
+            for gpu, rows in records.items():
+                (upload / f"formal_main-a_gpu{gpu}_checkpoint.jsonl").write_text(
+                    "".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+            output = root / "output"
+            output.mkdir()
+            namespace, _ = self.run_settings(root / "input", output, 2)
+            launched = []
+
+            class FakeProcess:
+                pid = 1
+                returncode = 0
+
+                def poll(self):
+                    return 0
+
+            def popen(command, **_kwargs):
+                launched.append(command)
+                return FakeProcess()
+
+            namespace.update({"json": json, "os": __import__("os"), "time": __import__("time"),
+                              "sys": types.SimpleNamespace(executable="python"),
+                              "subprocess": types.SimpleNamespace(Popen=popen, STDOUT=-2)})
+            with contextlib.redirect_stdout(io.StringIO()):
+                exec(cell_containing("def run_round", FORMAL_NOTEBOOK), namespace)
+        fallback = [c for c in launched if "--quality-fallback" in c]
+        normal = [c for c in launched if "--quality-fallback" not in c]
+        # Normal rounds only for this session's parts; the fallback round only
+        # for the main-a shard that still has a failure (GPU 1).
+        self.assertTrue(normal)
+        self.assertFalse(any("formal_main-a" in " ".join(c) for c in normal))
+        self.assertEqual([c[c.index("--checkpoint") + 1] for c in fallback],
+                         [str(output / "formal_main-a_gpu1_checkpoint.jsonl")])
 
 
 if __name__ == "__main__":

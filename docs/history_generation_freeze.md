@@ -35,6 +35,40 @@ regeneration.
   failed this way. Such test histories are retried with `--retry-errors`. If
   one still fails, it is reported to the team; the config is not changed.
 
+## Amendment: Quality Fallback (2026-11-25)
+
+Formal session 1 (main test tasks 1-30) produced 153 of 180 histories; 27
+failed in all three retry rounds. They affect 13 of the 30 tasks. The causes:
+
+| Cause | Histories |
+|---|---|
+| A meta word that is part of the task itself ("routing" in a BGP task, "retrieve" in a search task) | 6 |
+| Copying 10 words of the task text, often a long proper name (for example the donor "syzkaller syzlang support for the linux parallel port driver ppdev") | 15 |
+| Repeating earlier messages | 5 |
+| User-doubt rule ("rather than") | 1 |
+
+Because Persons B and C need complete case files now, Person A decided not
+to drop these cases and not to change the rules (a better generator may fix
+them later). Instead:
+
+- A history that still fails after the normal retry rounds gets one more
+  round with `--quality-fallback`. A turn that fails every rewrite keeps its
+  draft with the fewest problems, unless any problem is a **hard** one:
+  missing required fact, answer-management words, non-English text, speaker
+  label, or a cut-off sentence. Length, leakage, and required facts are still
+  enforced.
+- Such histories are saved with `quality_fallback: true` and their
+  `quality_issues` in the metadata. The verifier accepts them only with
+  `--allow-quality-fallback`, still rejects any hard problem, and lists them
+  in its report. `formal_manifest.json` gives their count per set.
+- Normal generation and every earlier success are unchanged (checked: all
+  153 session 1 successes still pass), so `config_id` stays
+  `history-generation-v3.5`. The decision is recorded in the config's
+  `freeze.quality_fallback`.
+- The case files given to Persons B and C do not show the flag. Person A
+  gives them the list of flagged case IDs, so analyses can be run with and
+  without these cases.
+
 ## Deliverables
 
 | Set | Cases | Generated histories | File (Kaggle output) | Goes to |
@@ -65,14 +99,18 @@ Internet on):
 2. Upload the two `formal_main-a_gpu*_checkpoint.jsonl` files as a private
    dataset.
 3. Session 2: attach that dataset, `SESSION = 2` (main tasks 31–60 and the
-   dependent set), Save & Run All. The notebook merges all parts, verifies
-   both sets, and writes `formal_manifest.json` with the SHA-256 values.
+   dependent set), Save & Run All. After the normal rounds, a
+   quality-fallback round fills what still fails, including the failures of
+   session 1. The notebook then merges all parts, verifies both sets, and
+   writes `formal_manifest.json` with the SHA-256 values.
 
 The same commands without Kaggle (one GPU, much slower):
 
 ```powershell
 python -m scripts.data.generate_histories --checkpoint data/stage2/work/main_checkpoint.jsonl --output-cases data/stage2/work/formal_main_cases.jsonl --output-metadata data/stage2/work/formal_main_metadata.jsonl --retry-errors
+python -m scripts.data.generate_histories --checkpoint data/stage2/work/main_checkpoint.jsonl --output-cases data/stage2/work/formal_main_cases.jsonl --output-metadata data/stage2/work/formal_main_metadata.jsonl --retry-errors --quality-fallback
 python -m scripts.data.generate_histories --dependent-requests data/stage2/history_dependent_requests.jsonl --checkpoint data/stage2/work/dependent_checkpoint.jsonl --output-cases data/stage2/work/formal_dependent_cases.jsonl --output-metadata data/stage2/work/formal_dependent_metadata.jsonl --retry-errors
-python -m scripts.data.verify_stage2_histories --cases data/stage2/work/formal_main_cases.jsonl --metadata data/stage2/work/formal_main_metadata.jsonl --base-cases data/stage2/test_no_history_cases.jsonl --gold data/stage2/test_gold.jsonl --expected-tasks 60
-python -m scripts.data.verify_stage2_histories --cases data/stage2/work/formal_dependent_cases.jsonl --metadata data/stage2/work/formal_dependent_metadata.jsonl --base-cases data/stage2/test_no_history_cases.jsonl --dependent-requests data/stage2/history_dependent_requests.jsonl --gold data/stage2/test_gold.jsonl --expected-tasks 20
+python -m scripts.data.generate_histories --dependent-requests data/stage2/history_dependent_requests.jsonl --checkpoint data/stage2/work/dependent_checkpoint.jsonl --output-cases data/stage2/work/formal_dependent_cases.jsonl --output-metadata data/stage2/work/formal_dependent_metadata.jsonl --retry-errors --quality-fallback
+python -m scripts.data.verify_stage2_histories --cases data/stage2/work/formal_main_cases.jsonl --metadata data/stage2/work/formal_main_metadata.jsonl --base-cases data/stage2/test_no_history_cases.jsonl --gold data/stage2/test_gold.jsonl --expected-tasks 60 --allow-quality-fallback
+python -m scripts.data.verify_stage2_histories --cases data/stage2/work/formal_dependent_cases.jsonl --metadata data/stage2/work/formal_dependent_metadata.jsonl --base-cases data/stage2/test_no_history_cases.jsonl --dependent-requests data/stage2/history_dependent_requests.jsonl --gold data/stage2/test_gold.jsonl --expected-tasks 20 --allow-quality-fallback
 ```
