@@ -28,11 +28,12 @@ Persons B and C use it.
 | Evaluator (Hit@1, Hit@5, MRR@20, NDCG@10) | `src/evaluation/` | ✅ Ready |
 | Analysis (paired comparisons across conditions and strategies) | `src/analysis/analyze_runs.py` | ✅ Ready (tested on synthetic runs; waits for real runs) |
 | **Provisional** 105 dev cases with histories (15 tasks × 7 conditions) | `data/stage2/provisional/dev15_v3.3_cases.jsonl` | ⚠️ Ready for development only (see §4 and its README) |
-| **420 test cases with histories** (60 tasks × 7 conditions) | will be `data/stage2/test_cases.jsonl` | 🔄 In progress (final generator not chosen yet; see §6) |
-| 20 history-dependent diagnostic requests (rewritten requests only) | `data/stage2/history_dependent_requests.jsonl` | ✅ Requests written, verified, and reviewed (10 accepted, 10 revised); histories not generated yet |
+| **420 test cases with histories** (60 tasks × 7 conditions) | `data/stage2/test_cases.jsonl` (+ `test_cases_manifest.json`) | ✅ Ready (frozen config v3.5; 64 histories are quality fallback; see `docs/formal_test_cases.md`) |
+| 20 history-dependent diagnostic requests (rewritten requests only) | `data/stage2/history_dependent_requests.jsonl` | ✅ Requests written, verified, and reviewed (10 accepted, 10 revised) |
+| 80 history-dependent diagnostic cases | will be `data/stage2/test_dependent_cases.jsonl` | 🔄 Not ready (9 of 60 histories generated; see `docs/formal_test_cases.md`) |
 
-The 420-case file will have **exactly the same format** as the no-history
-files. Code written against the no-history files will work unchanged.
+The 420-case file has **exactly the same format** as the no-history
+files. Code written against the no-history files works unchanged.
 
 ---
 
