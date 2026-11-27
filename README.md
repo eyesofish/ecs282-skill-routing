@@ -30,7 +30,7 @@ Persons B and C use it.
 | **Provisional** 105 dev cases with histories (15 tasks × 7 conditions) | `data/stage2/provisional/dev15_v3.3_cases.jsonl` | ⚠️ Ready for development only (see §4 and its README) |
 | **420 test cases with histories** (60 tasks × 7 conditions) | `data/stage2/test_cases.jsonl` (+ `test_cases_manifest.json`) | ✅ Ready (frozen config v3.5; 64 histories are quality fallback; see `docs/formal_test_cases.md`) |
 | 20 history-dependent diagnostic requests (rewritten requests only) | `data/stage2/history_dependent_requests.jsonl` | ✅ Requests written, verified, and reviewed (10 accepted, 10 revised) |
-| 80 history-dependent diagnostic cases | will be `data/stage2/test_dependent_cases.jsonl` | 🔄 Not ready (9 of 60 histories generated; see `docs/formal_test_cases.md`) |
+| **80 history-dependent diagnostic cases** (20 tasks × 4 conditions) | `data/stage2/test_dependent_cases.jsonl` (+ `test_dependent_cases_manifest.json`) | ✅ Ready (frozen config v3.5; 54 histories are quality fallback; report separately; see `docs/formal_test_cases.md`) |
 
 The 420-case file has **exactly the same format** as the no-history
 files. Code written against the no-history files works unchanged.
@@ -115,7 +115,8 @@ tokenizer) is applied to the query text that Person C sends you.
 | `data/stage2/dev_no_history_cases.jsonl` | 15 | Prompt development for the rewriter (dev tasks only) |
 | `data/stage2/provisional/dev15_v3.3_cases.jsonl` | 105 | **Provisional.** Build and debug Fixed Window and Query Rewriting on all 7 conditions now. Never report results on it |
 | `data/stage2/test_no_history_cases.jsonl` | 60 | No History condition of the final experiment |
-| `data/stage2/test_cases.jsonl` *(coming)* | 420 | Final experiment: No History + Related/Unrelated × 500/2,000/4,000 tokens |
+| `data/stage2/test_cases.jsonl` | 420 | Final experiment: No History + Related/Unrelated × 500/2,000/4,000 tokens |
+| `data/stage2/test_dependent_cases.jsonl` | 80 | History-dependent diagnostic (reported separately): dependent request with No History + Related × 500/2,000/4,000 tokens |
 
 Never tune prompts or settings on test cases.
 

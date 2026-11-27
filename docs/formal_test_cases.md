@@ -1,7 +1,7 @@
 # Formal Test Cases: What They Are, Who Uses Them, How
 
 Delivery record for the Stage 2 test cases with conversation history
-(Person A, 2026-11-26). Generation details and the freeze decision:
+(Person A, 2026-11-26; dependent set 2026-11-27). Generation details and the freeze decision:
 `docs/history_generation_freeze.md`.
 
 ## Status
@@ -9,7 +9,7 @@ Delivery record for the Stage 2 test cases with conversation history
 | Set | File | Cases | Status |
 |---|---|---|---|
 | Main | `data/stage2/test_cases.jsonl` | 420 | **Ready.** Verified; use it now |
-| History-dependent (diagnostic) | `data/stage2/test_dependent_cases.jsonl` (planned) | 80 | **Not ready.** 9 of 60 histories were generated; see "Dependent set" below |
+| History-dependent (diagnostic) | `data/stage2/test_dependent_cases.jsonl` (+ `test_dependent_cases_manifest.json`) | 80 | **Ready.** Verified; use it now (see "Dependent Set" below) |
 
 ## Main Set: What Is in the File
 
@@ -107,11 +107,42 @@ needs it). A better generator may replace them later; that would be a new
 ## Dependent Set
 
 The history-dependent set (20 tasks whose final request leaves out details
-that only the history gives) produced 9 of 60 histories in session 2. The
-small generator rarely writes the long removed details word for word, and the
-required details are a hard rule, so the quality fallback does not apply.
-This set is not delivered yet. Person A will report the fix and the rerun in
-issue #25.
+that only the history gives; required by the proposal, sections 3.1, 4.2,
+5.2) produced 9 of 60 histories in session 2. The small generator rarely
+writes the long removed details word for word, and the details are a hard
+rule. Fix (2026-11-26): in the fallback, a user turn that misses a detail
+gets it appended verbatim ("For reference: ..."). Some user turns will read
+as templated; retrieval still sees the details only in the history, which is
+what the diagnostic measures. The set is regenerated in formal session 3 and
+delivered as `data/stage2/test_dependent_cases.jsonl` after verification.
+Session 3 (2026-11-27) produced 59 of 60; the last one
+(`syzkaller-ppdev-syzlang`, 500 tokens, 11 details) did not fit its length
+budget. The fallback now packs such details into fewer user turns, and that
+one history was regenerated in a rerun of session 3 (the other 59 are
+byte-for-byte unchanged).
+
+**Delivered 2026-11-27:** `data/stage2/test_dependent_cases.jsonl`, 80 cases
+(SHA-256 `adee55044bab2a2c378f6313272506fc2567feba25e11a386a005ae20ceab7f0`),
+with `test_dependent_cases_manifest.json`.
+
+| Condition | Cases |
+|---|---|
+| `dependent-no-history` | 20 (the dependent request with an empty history) |
+| `dependent-related-500` / `-2000` / `-4000` | 20 / 20 / 20 |
+
+- Same case format as the main set (`contracts/v1/case.schema.json`);
+  `current_request` is the underspecified dependent request, and the removed
+  details appear only in `history`.
+- Verification: tokenizer recount (every history within ±5% of its
+  target), every removed detail present in the history, 0 leakage flags, 0
+  hard-rule failures, case schema and gold join OK.
+- 54 of 60 histories are quality fallback (listed in the manifest); 50 of
+  them have details appended verbatim ("For reference: ..."), so some user
+  turns read as templated.
+- **Use:** B and C run every strategy × method over these 80 cases as a
+  separate run set (separate prediction files; do not mix with the 420 main
+  cases). A scores them and reports them separately from the main results,
+  as the proposal says. Like the main set, never tune on it.
 
 ## Person A Keeps
 
