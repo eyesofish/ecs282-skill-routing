@@ -363,6 +363,51 @@ def required_fact_groups(required: tuple[str, ...]) -> list[tuple[str, ...]]:
     return groups
 
 
+def pack_required_groups(
+    groups: list[tuple[str, ...]],
+    room: int,
+    settings: "GenerationSettings",
+    tokenizer: object,
+) -> list[tuple[str, ...]]:
+    """Fallback only: merge the remaining fact groups when the budget is tight.
+
+    A short history (for example 500 tokens) cannot hold one full exchange
+    per fact group when a request has many required facts. If the remaining
+    room affords fewer typical exchanges than there are groups, the facts are
+    repacked, in order, into as few user turns as fit a user message (leaving
+    room for the user's own words). Otherwise the groups are returned as is.
+    """
+    if not groups:
+        return groups
+    affordable = max(1, room // (settings.user_target + settings.assistant_target))
+    if len(groups) <= affordable:
+        return groups
+    fact_budget = settings.user_max - 2 * settings.user_min
+    packed: list[tuple[str, ...]] = []
+    current: list[str] = []
+    used = 0
+    for fact in (fact for group in groups for fact in group):
+        size = token_count(tokenizer, fact) + 2  # separator "; " and spacing
+        if current and used + size > fact_budget:
+            packed.append(tuple(current))
+            current, used = [], 0
+        current.append(fact)
+        used += size
+    if current:
+        packed.append(tuple(current))
+    return packed if len(packed) < len(groups) else groups
+
+
+def required_facts_reserve(
+    groups: list[tuple[str, ...]], settings: "GenerationSettings", tokenizer: object
+) -> int:
+    """Tokens the later fact groups need: their facts plus a minimal exchange each."""
+    overhead = settings.user_min + settings.assistant_min + 8  # "For reference: " etc.
+    return sum(
+        sum(token_count(tokenizer, fact) for fact in group) + overhead for group in groups
+    )
+
+
 def required_fact_positions(
     history: list[dict[str, str]], required: tuple[str, ...]
 ) -> dict[str, int | None]:
@@ -498,11 +543,15 @@ class TurnWriter:
         stats: Counter[str] | None = None,
         draft_log: list[dict] | None = None,
         fallback: bool = False,
+        inserted_log: list[dict] | None = None,
     ):
         self.job = job
         # Quality fallback: when every draft of a turn fails, keep the draft
-        # with the fewest problems if none of them is a hard problem.
+        # with the fewest problems if none of them is a hard problem. A draft
+        # whose only hard problem is a missing required fact gets the missing
+        # facts appended verbatim ("For reference: ..."), logged here.
         self.fallback = fallback
+        self.inserted_log = inserted_log if inserted_log is not None else []
         # Rejected drafts with their reasons, for Person A's diagnosis only.
         self.draft_log = draft_log
         self.template = template
@@ -539,6 +588,26 @@ class TurnWriter:
         for reason in reasons:
             # Group variants such as "copied ... (e.g. 'x y z')" under one key.
             self.stats[re.split(r" \(e\.g\.|:|;", reason)[0]] += 1
+
+    def _insert_required_facts(
+        self, text: str, required_facts: tuple[str, ...], cap: int
+    ) -> tuple[str, tuple[str, ...]]:
+        """Append the facts the draft misses, verbatim, within the token cap.
+
+        Returns ("", ()) when nothing is missing or the facts do not fit.
+        """
+        missing = tuple(missing_required_facts(text, required_facts))
+        if not missing:
+            return "", ()
+        suffix = "For reference: " + "; ".join(missing)
+        if suffix[-1] not in ".!?":
+            suffix += "."
+        room = cap - token_count(self.tokenizer, " " + suffix)
+        base = fit_to_cap(text, room, self.tokenizer) if room > 0 else ""
+        patched = f"{base} {suffix}" if base else suffix
+        if token_count(self.tokenizer, patched) > cap:
+            return "", ()
+        return patched, missing
 
     def write(
         self,
@@ -607,30 +676,42 @@ class TurnWriter:
                     message_index=len(history), turn_attempt=attempt + 1,
                 )
                 continue
-            reasons = turn_issues(
-                text,
-                source_request=self.job.source_request,
-                earlier_turns=earlier,
-                forbidden_terms=set(self.job.forbidden_terms) or None,
-                role=speaker,
-                earlier_user_turns=earlier_user,
-                required_facts=required_facts,
-                copy_exempt=self.job.required_facts,
-            )
-            if text and token_count(self.tokenizer, text) < floor:
-                reasons.append(f"it was too short; write about {target_words} words")
+            def check(candidate_text: str) -> list[str]:
+                found = turn_issues(
+                    candidate_text,
+                    source_request=self.job.source_request,
+                    earlier_turns=earlier,
+                    forbidden_terms=set(self.job.forbidden_terms) or None,
+                    role=speaker,
+                    earlier_user_turns=earlier_user,
+                    required_facts=required_facts,
+                    copy_exempt=self.job.required_facts,
+                )
+                if candidate_text and token_count(self.tokenizer, candidate_text) < floor:
+                    found.append(f"it was too short; write about {target_words} words")
+                return found
+
+            reasons = check(text)
             if not reasons:
                 return text
-            if text and not hard_issues(reasons):
-                candidate = (len(reasons), attempt, text)
-                if best is None or candidate[:2] < best[:2]:
-                    best = candidate
+            if self.fallback and text:
+                choice, choice_reasons, inserted = text, reasons, ()
+                if required_facts and hard_issues(reasons):
+                    choice, inserted = self._insert_required_facts(text, required_facts, cap)
+                    choice_reasons = check(choice) if choice else reasons
+                if choice and not hard_issues(choice_reasons):
+                    # Prefer the model's own wording, then the fewest problems.
+                    candidate = (bool(inserted), len(choice_reasons), attempt, choice, inserted)
+                    if best is None or candidate[:3] < best[:3]:
+                        best = candidate
             self._reject(
                 reasons, text=text or cleaned or raw, speaker=speaker,
                 message_index=len(history), turn_attempt=attempt + 1,
             )
         if self.fallback and best is not None:
-            return best[2]
+            if best[4]:
+                self.inserted_log.append({"message_index": len(history), "facts": list(best[4])})
+            return best[3]
         raise GenerationError(
             f"{speaker} turn failed {settings.max_turn_attempts} times: "
             + "; ".join(reasons)
@@ -649,10 +730,12 @@ def assemble_history(
     stats: Counter[str] | None = None,
     draft_log: list[dict] | None = None,
     fallback: bool = False,
+    inserted_log: list[dict] | None = None,
 ) -> list[dict[str, str]]:
     """Build one history whose summed token count is inside [lower, upper]."""
     writer = TurnWriter(
-        job, template, tokenizer, generate, settings, stats, draft_log, fallback=fallback
+        job, template, tokenizer, generate, settings, stats, draft_log,
+        fallback=fallback, inserted_log=inserted_log,
     )
     history: list[dict[str, str]] = []
     counts: list[int] = []
@@ -672,6 +755,10 @@ def assemble_history(
         goal = user_goal(skeleton, job.facts, user_index, schedule)
         required: tuple[str, ...] = ()
         user_target = settings.user_target
+        if fallback and user_index < len(required_groups):
+            required_groups = required_groups[:user_index] + pack_required_groups(
+                required_groups[user_index:], room, settings, tokenizer
+            )
         if user_index < len(required_groups):
             required = required_groups[user_index]
             goal += " " + skeleton["required_facts_goal"].replace(
@@ -694,6 +781,12 @@ def assemble_history(
         need = settings.lower - total
         room = settings.upper - total
         assistant_cap = min(settings.assistant_max, room)
+        if fallback and user_index + 1 < len(required_groups):
+            # Keep room for the fact groups that still need a user turn.
+            reserve = required_facts_reserve(
+                required_groups[user_index + 1:], settings, tokenizer
+            )
+            assistant_cap = max(min(settings.assistant_min, room), min(assistant_cap, room - reserve))
         if need <= settings.assistant_max:
             assistant_target = max(settings.assistant_min, (max(need, 0) + room) // 2)
         else:
@@ -770,6 +863,11 @@ def generate_one(
     required facts are still enforced. A history that needed this is saved
     with ``quality_fallback: true`` and its remaining ``quality_issues``.
     Callers use it only after the normal retry rounds have failed.
+
+    For history-dependent jobs (added 2026-11-26), a user draft whose only
+    hard problem is a missing required fact gets the missing facts appended
+    verbatim ("For reference: ..."); such turns are listed in
+    ``inserted_required_facts`` (message index and facts).
     """
     if first_attempt < 1:
         raise ValueError("first_attempt must be at least 1")
@@ -793,11 +891,12 @@ def generate_one(
     last_attempt = first_attempt + max_history_attempts - 1
     for attempt in range(first_attempt, last_attempt + 1):
         drafts: list[dict] | None = [] if draft_log is not None else None
+        inserted: list[dict] = []
         try:
             history = assemble_history(
                 job, template, skeleton, tokenizer, generate, settings,
                 offset=attempt - 1, stats=stats, draft_log=drafts,
-                fallback=quality_fallback,
+                fallback=quality_fallback, inserted_log=inserted,
             )
             validate_history_structure(history)
             leakage = find_history_leakage(history, job.current_request)
@@ -819,7 +918,6 @@ def generate_one(
                     {"case_id": job.case_id, "history_attempt": attempt, **draft}
                     for draft in drafts
                 )
-        rejected_total = stats.pop(REJECTED_DRAFTS_KEY, 0)
         extra = (
             {"required_fact_message_index": required_fact_positions(history, job.required_facts)}
             if job.required_facts
@@ -832,11 +930,14 @@ def generate_one(
             forbidden_terms=set(job.forbidden_terms) or None,
             required_facts=job.required_facts,
         ) if quality_fallback else []
-        if remaining:
-            if hard_issues(remaining):
-                errors.append("history check failed: " + "; ".join(remaining[:3]))
-                continue
+        if hard_issues(remaining):
+            errors.append("history check failed: " + "; ".join(remaining[:3]))
+            continue
+        if remaining or inserted:
             extra.update({"quality_fallback": True, "quality_issues": remaining})
+        if inserted:
+            extra["inserted_required_facts"] = inserted
+        rejected_total = stats.pop(REJECTED_DRAFTS_KEY, 0)
         return {
             **base_record,
             **extra,

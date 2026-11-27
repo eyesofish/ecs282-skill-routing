@@ -157,7 +157,8 @@ class FormalNotebookTest(unittest.TestCase):
         self.assertEqual(main, list(range(60)))
         dependent = sorted(t for _, offset, limit in parts["dependent"][1] for t in range(offset, offset + limit))
         self.assertEqual(dependent, list(range(20)))
-        self.assertEqual(namespace["SESSIONS"], {1: ["main-a"], 2: ["main-b", "dependent"]})
+        self.assertEqual(namespace["SESSIONS"],
+                         {1: ["main-a"], 2: ["main-b", "dependent"], 3: ["dependent"]})
         self.assertEqual(namespace["RUN_PARTS"], ["main-a"])
 
     def test_session_two_reuses_uploaded_session_one_checkpoints(self) -> None:
@@ -253,6 +254,56 @@ class FormalNotebookTest(unittest.TestCase):
         self.assertIn("20", fake.commands[1])
         self.assertIn("--quality-fallback", fake.commands[0])
         self.assertIn("--allow-quality-fallback", fake.commands[1])
+
+    def run_generation_cell(self, namespace) -> list[list[str]]:
+        launched = []
+
+        class FakeProcess:
+            pid = 1
+            returncode = 0
+
+            def poll(self):
+                return 0
+
+        def popen(command, **_kwargs):
+            launched.append(command)
+            return FakeProcess()
+
+        namespace.update({"json": json, "os": __import__("os"), "time": __import__("time"),
+                          "sys": types.SimpleNamespace(executable="python"),
+                          "subprocess": types.SimpleNamespace(Popen=popen, STDOUT=-2)})
+        with contextlib.redirect_stdout(io.StringIO()):
+            exec(cell_containing("def run_round", FORMAL_NOTEBOOK), namespace)
+        return launched
+
+    def test_session_three_runs_only_the_dependent_fallback_round(self) -> None:
+        """2026-11-26: session 2 left most dependent histories failed."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            upload = root / "input" / "formal-session2"
+            upload.mkdir(parents=True)
+            for gpu in ("0", "1"):
+                (upload / f"formal_dependent_gpu{gpu}_checkpoint.jsonl").write_text(
+                    json.dumps({"case_id": f"t{gpu}__dependent-related-500__v1", "status": "error"}) + "\n",
+                    encoding="utf-8")
+            output = root / "output"
+            output.mkdir()
+            namespace, _ = self.run_settings(root / "input", output, 3)
+            self.assertEqual(namespace["RUN_PARTS"], ["dependent"])
+            self.assertEqual(namespace["MAX_ROUNDS"], 0)
+            launched = self.run_generation_cell(namespace)
+        self.assertEqual(len(launched), 2)
+        for command in launched:
+            self.assertIn("--quality-fallback", command)
+            self.assertIn("--dependent-requests", command)
+            self.assertIn("--retry-errors", command)
+
+    def test_session_three_without_uploaded_checkpoints_stops_early(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "input").mkdir()
+            with self.assertRaisesRegex(AssertionError, "Session 3 needs"):
+                self.run_settings(root / "input", root, 3)
 
     def test_session_two_runs_a_quality_fallback_round_for_session_one_failures(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
