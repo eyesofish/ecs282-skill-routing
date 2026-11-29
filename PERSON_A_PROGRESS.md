@@ -4,8 +4,8 @@
 
 **Working branch:** `sijia/dataset`
 
-**Last updated:** 2026-11-27
-**Overall status:** Stage 1 complete (C-to-A integration passed 2026-11-19); Stage 2 Step 10 complete; v3.3 generated all 15 dev tasks as provisional data for Person C (automated checks pass, manual review not accepted); 20 dependent requests and analysis script done; v3.4 + model comparison + formal test generation at the end
+**Last updated:** 2026-11-28
+**Overall status:** Stage 1 complete (C-to-A integration passed 2026-11-19); Stage 2 data delivered: 420 main test cases (`data/stage2/test_cases.jsonl`) and 80 history-dependent cases (`data/stage2/test_dependent_cases.jsonl`), frozen config `history-generation-v3.5`, both verified (on `sijia/dataset`, not yet merged to `main`); manual sample review of the formal histories open (`docs/reviews/formal_histories_review.md`); evaluation and analysis wait for B/C runs
 
 This document tracks Person A's implementation for the ECS 282 Skill Routing
 project. Update the checkboxes and implementation log whenever work is completed
@@ -47,7 +47,7 @@ Person A does not own:
 | Evaluator | Complete | Four metrics, strict completeness checks, and smoke run |
 | Team integration | Passed | 2026-11-19: C's runner sent 20-ID predictions for the 5 Stage 1 cases and A's evaluator scored them (issue #2 acceptance); Stage 1 merged to `main` |
 | Full task split | Complete | Deterministic 15 dev / 60 test with zero overlap |
-| History generation | In progress | v3.3 produced 105 provisional dev cases (`data/stage2/provisional/`); final generator and the 420 test cases come at the end |
+| History generation | Complete (manual sample review open) | Frozen `history-generation-v3.5`; 420 main + 80 dependent test cases delivered and verified 2026-11-26/27 (`docs/formal_test_cases.md`); dev cases are still the provisional v3.3 file |
 | Final analysis | In progress | Analysis script ready (`src/analysis/analyze_runs.py`); real numbers wait for the experiment runs |
 
 ## Stage 1: Minimal End-to-End Integration
@@ -218,11 +218,11 @@ split_manifest.json
 - [x] Create request-only fact cards for all 75 tasks (every fact grounded in its request).
 - [x] Implement deterministic/batch generation with recorded parameters (v3 turn-by-turn assembly).
 - [x] Implement per-turn cleaning, quality checks, and rewrite-with-feedback.
-- [~] Run the v3 two-task Kaggle smoke test and pass manual review of all 12 histories (v3.1 and v3.3 ran and failed manual review; v3.2 run stopped early; v3.4 + model comparison next).
+- [x] Run the v3 two-task Kaggle smoke test and review the histories (v3.1/v3.3 failed manual review; v3.4 smoke 8/12 led to v3.5; v3.5 dev15 run reviewed in `docs/reviews/dev15_v35_review_2026-11-24.md`).
 - [x] Run a dev pilot and record runtime and memory (15-dev-task run on two T4s: 90 histories, 3.55 GPU-h, 6.5 GB peak; provisional data published).
 - [x] Fix v3.4 issues, compare generator models, and freeze the config (frozen 2026-11-24 as `history-generation-v3.5`; generator comparison not run, see `docs/history_generation_freeze.md`).
-- [ ] Generate target lengths of 500, 2,000, and 4,000 tokens for the 60 test tasks.
-- [ ] Save generated histories as fixed artifacts for repeated experiments.
+- [x] Generate target lengths of 500, 2,000, and 4,000 tokens for the 60 test tasks (formal sessions 1–2, 2026-11-25/26; 360 histories, 64 quality fallback).
+- [x] Save generated histories as fixed artifacts for repeated experiments (`data/stage2/test_cases.jsonl` and `test_dependent_cases.jsonl` with SHA-256 manifests).
 - [x] Implement separate metadata recording for target/actual length, model, prompt, and seed.
 - [x] Enforce generate-once/checkpoint/reuse behavior in the batch workflow.
 
@@ -237,24 +237,24 @@ Total: 60 x 7 = 420 main cases
 
 ### 12. Validate History Quality
 
-Automated checks are implemented in `verify_stage2_histories.py`, but they
-count as done only after they pass on the real formal artifact.
+Automated checks are implemented in `verify_stage2_histories.py` and passed
+on both formal case files (main 2026-11-26, dependent 2026-11-27).
 
-- [~] Validate role/content message structure and chronological order (implemented).
-- [~] Validate target and actual token counts against the agreed tolerance (implemented).
-- [~] Confirm `current_request`, `task_id`, and gold labels remain unchanged (implemented).
-- [~] Check for answer-label leakage; report gold skill-name mentions for review (implemented).
-- [~] Check for duplicate or malformed cases (implemented).
-- [~] Check text quality: junk, foreign script, emoji, code, meta talk, copying, repetition, Unrelated drift (implemented).
-- [ ] Manually review samples from every main condition.
-- [ ] Revise or exclude histories that change or obscure the intended task.
+- [x] Validate role/content message structure and chronological order.
+- [x] Validate target and actual token counts against the agreed tolerance (Qwen tokenizer recount).
+- [x] Confirm `current_request`, `task_id`, and gold labels remain unchanged (gold join OK).
+- [x] Check for answer-label leakage (0 flags); gold skill-name mentions reported for review (all come from the original requests).
+- [x] Check for duplicate or malformed cases (case schema OK).
+- [x] Check text quality: junk, foreign script, emoji, code, meta talk, copying, repetition, Unrelated drift (0 hard failures; soft issues of fallback histories listed in the manifests).
+- [~] Manually review samples from every main condition (sheet with 18 fixed samples, 2 per generated condition incl. dependent: `docs/reviews/formal_histories_review.md`; verdicts pending).
+- [ ] Revise or exclude histories that change or obscure the intended task (decide after the sample review).
 
 ### 13. Create 20 History-Dependent Requests
 
 - [x] Select held-out source tasks without changing their gold labels (fixed policy: test tasks with requests of at most 180 words, SHA-256 order, first 20).
 - [x] Replace required details with references such as "do the same" (`data/stage2/history_dependent_requests.jsonl`; removed details copied exactly from the original).
-- [~] Ensure every nonempty history contains the required missing information (v3.4 generator option `--dependent-requests`: removed details placed word for word in the earliest user turns and checked; no GPU run yet).
-- [ ] Preserve No History as an intentionally underspecified diagnostic case.
+- [x] Ensure every nonempty history contains the required missing information (all 60 dependent histories verified 2026-11-27; 50 with details appended verbatim in the fallback).
+- [x] Preserve No History as an intentionally underspecified diagnostic case (`dependent-no-history`: dependent request with an empty history, 20 cases).
 - [x] Manually review all 20 dependent requests (assisted review 2026-11-18: 10 accepted, 10 revised; sheet: `docs/reviews/history_dependent_requests_review.md`).
 - [x] Keep this diagnostic subset separate from the 420 main cases.
 
@@ -282,7 +282,7 @@ count as done only after they pass on the real formal artifact.
 - [x] Exact SkillRouter Eval Core revision pinned to `20a03920e7f08d76b67af367350d25ef4468198e`.
 - [x] History lengths use the pinned Qwen2.5-3B-Instruct tokenizer.
 - [x] History length tolerance is plus or minus 5% using message content only.
-- [~] Qwen2.5-3B-Instruct generation design is fixed; the current local environment still needs model dependencies/compute for the formal run.
+- [x] Qwen2.5-3B-Instruct generation design is fixed and the formal run is done (Kaggle, 2 × T4).
 - [x] Complete condition matrix for the 20 history-dependent requests: No History + Related 500/2,000/4,000 = 80 cases (C agreed in issue #11, 2026-11-23).
 - [!] Final policy for failed or missing predictions.
 - [x] Length of `ranked_skill_ids`: exactly 20 per successful prediction (proposal 3.3 "retain the top 20 results"); enforced by the v1 prediction schema and therefore by the evaluator.
@@ -368,3 +368,4 @@ When completing work:
 | 2026-11-26 | Dependent fix (proposal 3.1/4.2/5.2 requires the 20-request diagnostic): in the quality fallback, a user draft whose only hard problem is a missing required fact gets the missing facts appended verbatim ("For reference: ...") within the turn's token cap (longest 70 of 160 Qwen tokens; all 53 fact groups match after insertion); own-wording drafts preferred; listed in `inserted_required_facts` and flagged `quality_fallback`. Formal notebook session 3 = dependent part only, straight to the fallback round, refuses to start without the session 2 dependent checkpoints. Recorded in `freeze.dependent_fact_insertion` and the freeze doc | 6 new tests; 134 tests and handoff check pass |
 | 2026-11-27 | Formal session 3 (dependent fallback round): 59/60 dependent histories (53 quality fallback, 49 with inserted facts); local recheck of the 59 with the Qwen tokenizer: every required fact present, all lengths within ±5%, no hard problems. The failure, `syzkaller-ppdev-syzlang` at 500 tokens (11 details, 4 groups), ran out of length. Fix: in the fallback only, remaining fact groups are packed into fewer user turns when the budget is tight and assistant turns leave room for them (simulation: 20/20 at 500 tokens vs 9/20 without). Rerun = session 3 again with the session 3 checkpoints. Recorded in `freeze.required_fact_packing` and the freeze doc | 2 new tests; 136 tests and handoff check pass |
 | 2026-11-27 | Session 3 rerun (session 3 checkpoints, packing fix): the one failed history (`syzkaller-ppdev-syzlang`, 500) succeeded (495 tokens, 8 messages); the other 59 byte-for-byte unchanged. Kaggle and local strict verification passed (20 tasks, 80 cases, tokenizer recount, every removed detail present, 0 leakage, 0 hard failures, case schema and gold join OK; 54 quality fallback, 50 with inserted details). Delivered `data/stage2/test_dependent_cases.jsonl` (SHA-256 `adee5504…`) with `test_dependent_cases_manifest.json`; docs and README updated | Fix ZIP; 136 tests and handoff check pass |
+| 2026-11-28 | Checklist brought up to date with the delivered sets. Added `scripts/data/history_review_sheet.py` (fixed SHA-256 sampling: per generated condition one quality-fallback and one clean history; shows final request, kept quality issues, dependent details with message index and verbatim insertions, full history) and generated `docs/reviews/formal_histories_review.md` (18 samples over 9 conditions) for the manual review | 2 new tests; 138 tests and handoff check pass |
