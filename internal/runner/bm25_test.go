@@ -155,10 +155,32 @@ func TestBM25RejectsBrokenPeer(t *testing.T) {
 			if err == nil || b.LastQueryAudit() != nil {
 				t.Fatalf("accepted response to %q", query)
 			}
+			if closeErr := b.Close(); closeErr == nil {
+				t.Fatal("Close reported a clean session after a broken response")
+			}
 			if _, err = b.Retrieve(context.Background(), "later", 2); err == nil {
 				t.Fatal("reused broken protocol")
 			}
 		})
+	}
+}
+
+func TestRunStopsAtCaseThatLostBM25Worker(t *testing.T) {
+	ctx := context.Background()
+	b, err := testBM25Worker(ctx, "serve", 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	second := loadTestCase(t, strings.Replace(caseLine(exampleCase(t, "two")), "request two", "crash", 1))
+	cases := []Case{exampleCase(t, "one"), second, exampleCase(t, "three")}
+	rows, err := Run(ctx, cases, Config{RunID: "run", TopK: 2}, b)
+	var exited *exec.ExitError
+	if !errors.As(err, &exited) || exited.ExitCode() != 42 || !strings.Contains(err.Error(), `case "two"`) {
+		t.Fatalf("lost case or process exit cause: %v", err)
+	}
+	if b.sequence != 2 || len(rows) != 1 || rows[0].CaseID != "one" || rows[0].Status != "ok" {
+		t.Fatalf("requests=%d rows=%+v", b.sequence, rows)
 	}
 }
 
@@ -201,6 +223,11 @@ func TestBM25StartupAndRequestDeadlines(t *testing.T) {
 	_, err = b.Retrieve(ctx, "hang", 2)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("timed-out request: %v", err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := b.Close(); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("Close lost the request timeout: %v", err)
+		}
 	}
 	if _, err = b.Retrieve(context.Background(), "later", 2); err == nil || !strings.Contains(err.Error(), "closed") {
 		t.Fatalf("reused timed-out worker: %v", err)
