@@ -36,7 +36,7 @@
 \author{Yang Yu \quad Shiyu Zhang \quad Sijia Fan\\University of California, Davis}
 \begin{document}
 \maketitle
-% Finalize the 100--200 word abstract once both cohorts have been scored.
+% Finalize the abstract after the team reviews both sets of paired results.
 \section{Introduction}
 A user asks an assistant to check \emph{the two problems we discussed}. In one of our diagnostic requests, this phrase refers to route oscillation and route leaks in an Azure network. The latest message still specifies where to find the input files and how to deliver the report, but it omits the words that distinguish a networking skill from a generic file-analysis skill. A user who names both problems in the latest request presents a different challenge. Adding an earlier conversation about another task can give the retriever more terms that point to the wrong skill.
 
@@ -65,7 +65,7 @@ Hit@1 and Hit@5 measure whether a gold skill appears at rank one or within the f
 For each diagnostic history length, we compare strategies for the same task and retriever against the dependent request with no history. We inspect the effective query after truncation to see whether an omitted fact reached the retriever, then locate the first core gold skill in the top 20. This distinguishes a fact lost at the window boundary from a fact recovered by the rewrite yet absent from the effective query.
 
 \section{Experiments}
-A development rehearsal exercised all nine configurations on 105 provisional cases (15 tasks across seven conditions). All 945 case--configuration pairs produced rankings. This establishes that the retrieval pipeline can process the comparison matrix. Held-out performance will be estimated separately using the frozen main and diagnostic cohorts.
+A development rehearsal exercised all nine configurations on 105 provisional cases (15 tasks across seven conditions). All 945 case--configuration pairs produced rankings. We then ran the same nine configurations separately on the two held-out cohorts. All 3,780 main and 720 diagnostic predictions passed strict scoring. The \href{https://github.com/eyesofish/ecs282-skill-routing/releases/tag/formal-retrieval-117b1c8}{experiment release} provides the run identifiers, scores and task-paired estimates for each cohort.
 % Main experiment: insert generation checks, accepted counts, paired table and traced example.
 % Diagnostic experiment: insert matched comparisons and audited query/rank examples.
 
