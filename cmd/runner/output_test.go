@@ -11,7 +11,64 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/eyesofish/ecs282-skill-routing/internal/runner"
 )
+
+func TestConcurrentCLIRunsReserveOneOutputDirectory(t *testing.T) {
+	input, output := cliPaths(t)
+	args := argsFor(input, output)
+	const attempts = 10
+	type result struct {
+		code, calls int
+		stderr      string
+	}
+	start := make(chan struct{})
+	results := make(chan result, attempts)
+	for i := 0; i < attempts; i++ {
+		go func() {
+			var stderr bytes.Buffer
+			backend := &countedRetriever{}
+			<-start
+			code := runCLIWithRetriever(context.Background(), args, io.Discard, &stderr,
+				diskOutputOps(), func(int) runner.Retriever { return backend })
+			results <- result{code, backend.calls, stderr.String()}
+		}()
+	}
+	close(start)
+	winners := 0
+	for i := 0; i < attempts; i++ {
+		run := <-results
+		if run.code == 0 {
+			winners++
+			if run.calls != 3 {
+				t.Errorf("winner made %d retrievals, want 3", run.calls)
+			}
+		} else if run.code != 1 || run.calls != 0 || !strings.Contains(run.stderr, "NEW output directory") {
+			t.Errorf("expected refusal before retrieval, got %+v", run)
+		}
+	}
+	if winners != 1 {
+		t.Fatalf("%d runs completed in the same directory, want 1", winners)
+	}
+	var summary runConfig
+	if err := json.Unmarshal(readTestFile(t, filepath.Join(output, "run_config.json")), &summary); err != nil {
+		t.Fatal(err)
+	}
+	if summary.RunID != "test-run" || summary.Status != "completed" || summary.Total != 3 || summary.Succeeded != 3 || summary.Failed != 0 {
+		t.Fatalf("wrong summary: %+v", summary)
+	}
+	lines := bytes.Split(bytes.TrimSpace(readTestFile(t, filepath.Join(output, "predictions.jsonl"))), []byte("\n"))
+	if len(lines) != summary.Total {
+		t.Fatalf("got %d rows for %d cases", len(lines), summary.Total)
+	}
+	for i, id := range []string{"1", "2", "3"} {
+		var row runner.Prediction
+		if err := json.Unmarshal(lines[i], &row); err != nil || row.RunID != summary.RunID || row.CaseID != id || row.Status != "ok" {
+			t.Errorf("unexpected row %d: %s (decode error %v)", i+1, lines[i], err)
+		}
+	}
+}
 
 // These wrappers use real temporary files, but inject faults at exact operations.
 // Close still closes the underlying file even when reporting a simulated error.
