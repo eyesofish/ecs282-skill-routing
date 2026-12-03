@@ -11,6 +11,7 @@
 \usepackage{times}
 \usepackage{latexsym}
 \usepackage{booktabs}   % ADDED relative to the course template: needed by the two tables in Sec. 3.
+\usepackage{graphicx}   % ADDED: the two figures in Sec. 3, built by scripts/analysis/plot_formal_results.py.
 
 % For proper rendering and hyphenation of words containing Latin characters (including in bib files)
 \usepackage[T1]{fontenc}
@@ -273,8 +274,22 @@ same task's empty-history case.}
 \label{tab:metrics}
 \end{table*}
 
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/main-paired-delta.pdf}
+\caption{Main cohort: change in MRR@20 against the same task's empty-history
+case, per history condition. R and U are related and unrelated histories; the
+number is the target history length in tokens. Bars are 95\% bootstrap
+intervals over the 60 tasks. Query Only sits exactly on zero in every cell,
+which is the pipeline control. Fixed Window stays within a few thousandths of
+zero because the window rarely reaches the history. Query Rewriting is the only
+strategy that moves, and it moves down.}
+\label{fig:main}
+\end{figure*}
+
 \subsection{Complete requests}
-Query Only behaves as the control requires. Its ordered top 20 matched the same
+Figure~\ref{fig:main} resolves Table~\ref{tab:paired} into the six individual
+history conditions. Query Only behaves as the control requires. Its ordered top 20 matched the same
 task's empty-history ranking in all 1,080 comparable method--task--condition
 pairs of the main cohort and all 180 pairs of the diagnostic cohort, so a change
 elsewhere in Table~\ref{tab:paired} comes from the query text and not from the
@@ -308,8 +323,22 @@ $+$0.001 [$-$0.060, $+$0.062]. With 60 tasks we cannot separate a conversation
 about the same task from a conversation about a different one. What costs accuracy
 is conditioning the rewrite on a conversation at all.
 
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/diagnostic-recovery.pdf}
+\caption{Diagnostic cohort: mean MRR@20 against the length of the related
+history that precedes the dependent request, over the 20 held-out tasks. The
+leftmost point of each panel is the dependent request with no history. Query
+Only is flat by construction because its input never changes. Fixed Window
+peaks at 2,000 tokens for BM25 and RRF and falls back at 4,000, the behaviour a
+256-token window over a longer conversation predicts. Query Rewriting is
+already near its ceiling at 500 tokens.}
+\label{fig:diagnostic}
+\end{figure*}
+
 \subsection{Dependent requests}
-The dependent request alone retrieves almost nothing: MRR@20 is 0.003 for BM25,
+Figure~\ref{fig:diagnostic} plots the same cohort against history length. The
+dependent request alone retrieves almost nothing: MRR@20 is 0.003 for BM25,
 0.004 for E5 and 0.050 for RRF, and Hit@1 is zero for the two individual
 retrievers. Rewriting the dependent request without a history does not help
 either, which confirms that the missing information is absent from the request
