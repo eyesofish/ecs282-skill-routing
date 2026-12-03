@@ -1,0 +1,85 @@
+name: C runner CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go-checks:
+    name: Go checks (${{ matrix.os }}, ${{ matrix.go }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Minimum Go version promised by go.mod and the feature plan.
+          - os: ubuntu-latest
+            go: '1.22.x'
+          - os: windows-latest
+            go: stable
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      # Fail if the minimum version is insufficient; do not silently upgrade it.
+      GOTOOLCHAIN: local
+      GOFLAGS: -mod=readonly
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
+          cache-dependency-path: go.sum
+
+      - name: Show Go version
+        run: go version
+
+      - name: Check formatting
+        run: |
+          $files = @(Get-ChildItem -Path cmd, internal, contracts -Recurse -Filter '*.go' -File)
+          if ($files.Count -eq 0) { throw 'No Go source files found.' }
+          $unformatted = & gofmt -l $files.FullName
+          if ($LASTEXITCODE -ne 0) { throw 'gofmt failed.' }
+          if ($unformatted) { throw "Run gofmt on: $($unformatted -join ', ')" }
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Verify dependencies
+        run: go mod verify
+
+      - name: Run unit and integration tests
+        run: |
+          $env:BM25_TEST_PYTHON = (Get-Command python -CommandType Application | Select-Object -First 1).Source
+          & $env:BM25_TEST_PYTHON -B -m unittest discover -s tests -p test_bm25_bridge.py -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $testFlags = @('-count=1', '-timeout=3m')
+          if ($IsLinux) { $testFlags += '-race' }
+          go test @testFlags ./...
+
+      - name: Static checks
+        run: go vet ./...
+
+      - name: Build CLI
+        run: go build -o "$env:RUNNER_TEMP/runner.exe" ./cmd/runner
+
+      - name: Check compiled CLI success and failure flows
+        run: >-
+          ./.github/scripts/smoke-runner.ps1
+          -RunnerPath "$env:RUNNER_TEMP/runner.exe"
+          -OutputRoot "$env:RUNNER_TEMP/runner-smoke"

@@ -4,6 +4,7 @@ package runner
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -48,7 +49,10 @@ type Rewriter interface {
 	Rewrite(context.Context, []Message, string) (*RewriteAudit, error)
 }
 
-// Run records per-case failures but returns immediately on cancellation.
+var errSessionClosed = errors.New("retriever session is closed")
+
+// Run records per-case failures. Cancellation or loss of the retriever session
+// returns only completed cases and the error that interrupted the run.
 func Run(ctx context.Context, cases []Case, config Config, retriever Retriever) ([]Prediction, error) {
 	return RunWithRewriter(ctx, cases, config, retriever, nil)
 }
@@ -155,6 +159,9 @@ func runWithQueries(ctx context.Context, cases []Case, config Config, retriever 
 			return results, cancelErr
 		}
 		if err != nil {
+			if errors.Is(err, errSessionClosed) {
+				return results, fmt.Errorf("case %q: %w", c.CaseID(), err)
+			}
 			code := "retrieval_failed"
 			var failure *Failure
 			if errors.As(err, &failure) && strings.TrimSpace(failure.Code) != "" {

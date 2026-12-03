@@ -43,6 +43,7 @@ type PythonRetriever struct {
 	poolSize int
 	audit    *QueryAudit
 	closed   bool
+	closeErr error
 }
 
 type BM25 = PythonRetriever
@@ -132,8 +133,7 @@ func startPythonRetriever(ctx context.Context, method string, cmd *exec.Cmd, tim
 		return nil, fmt.Errorf("initialize %s worker: %w", method, err)
 	}
 	if ready.Status != "ready" {
-		b.abort()
-		return nil, fmt.Errorf("initialize %s worker: expected ready, received %q", method, ready.Status)
+		return nil, b.abort(fmt.Errorf("initialize %s worker: expected ready, received %q", method, ready.Status))
 	}
 	return b, nil
 }
@@ -183,8 +183,7 @@ func (b *PythonRetriever) retrieve(ctx context.Context, req bm25Request) ([]stri
 		return nil, fmt.Errorf("%s request %s: %w", b.method, req.ID, err)
 	}
 	if err := response.validate(req, b.poolSize); err != nil {
-		b.abort()
-		return nil, fmt.Errorf("invalid %s response to %s: %w", b.method, req.ID, err)
+		return nil, b.abort(fmt.Errorf("invalid %s response to %s: %w", b.method, req.ID, err))
 	}
 	if response.Error != nil {
 		return nil, response.Error
@@ -243,7 +242,7 @@ func (r bm25Response) validate(req bm25Request, knownPoolSize int) error {
 // cannot safely share this stream: a late reply could belong to the old query.
 func (b *PythonRetriever) exchange(ctx context.Context, request *bm25Request, reply any) error {
 	if b.closed {
-		return errors.New("retrieval worker is closed")
+		return errors.Join(errSessionClosed, b.closeErr)
 	}
 	ctx, cancel := context.WithTimeout(ctx, b.timeout)
 	defer cancel()
@@ -271,28 +270,29 @@ func (b *PythonRetriever) exchange(ctx context.Context, request *bm25Request, re
 			err = ctx.Err()
 		}
 		if err != nil {
-			b.abort()
+			return b.abort(err)
 		}
-		return err
+		return nil
 	case <-ctx.Done():
-		b.abort()
+		err := b.abort(ctx.Err())
 		<-result
-		return ctx.Err()
+		return err
 	}
 }
 
-func (b *PythonRetriever) abort() {
+func (b *PythonRetriever) abort(cause error) error {
 	b.closed = true
 	b.cmd.Process.Kill()
 	b.input.Close()
-	b.cmd.Wait()
+	b.closeErr = errors.Join(cause, b.cmd.Wait())
+	return fmt.Errorf("%w: %w", errSessionClosed, b.closeErr)
 }
 
-// Close sends EOF and waits for a clean worker exit. An unresponsive worker is
-// killed and reaped before the caller publishes a completion summary.
+// Close reports the session's terminal error, including a prior failed exchange.
+// For a live worker it sends EOF, then kills and reaps it if shutdown times out.
 func (b *PythonRetriever) Close() error {
 	if b.closed {
-		return nil
+		return b.closeErr
 	}
 	b.closed = true
 	b.input.Close()
@@ -301,11 +301,10 @@ func (b *PythonRetriever) Close() error {
 	t := time.NewTimer(b.timeout)
 	defer t.Stop()
 	select {
-	case err := <-waited:
-		return err
+	case b.closeErr = <-waited:
 	case <-t.C:
 		b.cmd.Process.Kill()
-		<-waited
-		return errors.New("timed out closing retrieval worker")
+		b.closeErr = errors.Join(errors.New("timed out closing retrieval worker"), <-waited)
 	}
+	return b.closeErr
 }

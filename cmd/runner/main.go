@@ -243,7 +243,7 @@ func runCLIWithRetriever(ctx context.Context, args []string, stdout, stderr io.W
 		predictions, err = runner.RunWithStrategy(ctx, cases, cfg, retriever, *strategy, rewriter)
 	}
 	if worker != nil {
-		if closeErr := worker.Close(); closeErr != nil {
+		if closeErr := worker.Close(); closeErr != nil && !errors.Is(err, closeErr) {
 			err = errors.Join(err, fmt.Errorf("%s worker shutdown: %w", *backend, closeErr))
 		}
 	}
