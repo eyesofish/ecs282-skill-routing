@@ -389,6 +389,26 @@ def turn_issues(
     return issues
 
 
+# Problems that make a history unusable even under the quality fallback
+# (2026-11-25): a missing required fact breaks the dependent diagnostic,
+# answer-management words and foreign text or speaker labels break the case,
+# and a cut-off message is not a chat message. Every other rule is a quality
+# preference that the fallback may break, and such histories are flagged.
+_HARD_ISSUE_MARKERS = (
+    "must contain these exact phrases",
+    "required fact missing",
+    "non-English characters",
+    "speaker label line",
+    "answer-management terms",
+    "ends mid-sentence",
+)
+
+
+def hard_issues(issues) -> list[str]:
+    """The issues that the quality fallback never accepts."""
+    return [issue for issue in issues if any(marker in issue for marker in _HARD_ISSUE_MARKERS)]
+
+
 def history_issues(
     history: list[dict[str, str]],
     *,

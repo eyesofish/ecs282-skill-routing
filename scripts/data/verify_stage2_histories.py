@@ -11,7 +11,7 @@ from pathlib import Path
 
 from scripts.data.generate_histories import read_json, read_jsonl
 from src.evaluation.case_ids import case_id_problem
-from scripts.data.history_quality import history_issues, target_only_terms, words
+from scripts.data.history_quality import hard_issues, history_issues, target_only_terms, words
 from scripts.data.history_tokenization import (
     accepted_token_range,
     count_history_tokens,
@@ -31,6 +31,7 @@ def validate_histories(
     tokenizer: object | None,
     gold: list[dict] | None = None,
     dependent: list[dict] | None = None,
+    allow_quality_fallback: bool = False,
 ) -> dict:
     """Validate completeness, structure, fidelity, length, leakage, and quality.
 
@@ -43,6 +44,10 @@ def validate_histories(
     the separate diagnostic set: the final request is the dependent request,
     the conditions are ``dependent-no-history`` and ``dependent-related-*``,
     and every history must contain all removed details in its user turns.
+
+    With ``allow_quality_fallback``, a history flagged ``quality_fallback`` in
+    its metadata may break the quality preferences, but never a hard rule
+    (``hard_issues``); its case ID and problems are listed in the report.
     """
     targets = config["proposal_requirements"]["target_lengths_tokens"]
     tolerance = config["implementation_decisions"]["length_tolerance_fraction"]
@@ -140,6 +145,7 @@ def validate_histories(
     message_counts: list[int] = []
     gold_names = _gold_skill_phrases(gold or [])
     gold_mentions: list[str] = []
+    fallback_cases: dict[str, list[str]] = {}
     for case_id, case in generated_by_id.items():
         record = metadata_by_id[case_id]
         if record.get("status") != "success":
@@ -165,15 +171,21 @@ def validate_histories(
                 raise ValueError(f"unknown donor for {case_id}: {donor_id}")
             source_request = base_by_task[donor_id]["current_request"]
             forbidden = target_only_terms(own_request, source_request)
-        quality_failures.extend(
-            f"{case_id} {issue}"
-            for issue in history_issues(
-                history,
-                source_request=source_request,
-                forbidden_terms=forbidden,
-                required_facts=required,
-            )
+        issues = history_issues(
+            history,
+            source_request=source_request,
+            forbidden_terms=forbidden,
+            required_facts=required,
         )
+        if record.get("quality_fallback"):
+            if not allow_quality_fallback:
+                raise ValueError(
+                    f"{case_id} is a flagged quality-fallback history; "
+                    "pass --allow-quality-fallback to accept it"
+                )
+            fallback_cases[case_id] = issues
+            issues = hard_issues(issues)
+        quality_failures.extend(f"{case_id} {issue}" for issue in issues)
         text = " " + " ".join(words(" ".join(m["content"] for m in history))) + " "
         for phrase in gold_names.get(case["task_id"], []):
             if f" {phrase} " in text:
@@ -211,6 +223,8 @@ def validate_histories(
         },
         "gold_checked": gold is not None,
         "dependent_requests": dependent is not None,
+        "quality_fallback_histories": len(fallback_cases),
+        "quality_fallback_issues_for_review": dict(sorted(fallback_cases.items())),
         "gold_skill_name_mentions_for_review": gold_mentions,
     }
 
@@ -247,6 +261,11 @@ def parse_args() -> argparse.Namespace:
         type=Path,
         help="verify the separate history-dependent case file against these requests",
     )
+    parser.add_argument(
+        "--allow-quality-fallback",
+        action="store_true",
+        help="accept histories flagged quality_fallback if they break no hard rule",
+    )
     parser.add_argument("--skip-tokenizer", action="store_true")
     parser.add_argument("--report", type=Path)
     return parser.parse_args()
@@ -273,6 +292,7 @@ def main() -> int:
             tokenizer=tokenizer,
             gold=read_jsonl(args.gold) if args.gold else None,
             dependent=read_jsonl(args.dependent_requests) if args.dependent_requests else None,
+            allow_quality_fallback=args.allow_quality_fallback,
         )
         if args.report:
             args.report.parent.mkdir(parents=True, exist_ok=True)

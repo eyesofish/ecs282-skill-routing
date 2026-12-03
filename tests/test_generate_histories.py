@@ -10,6 +10,7 @@ from pathlib import Path
 
 from scripts.data.generate_histories import (
     GenerationError,
+    GenerationSettings,
     assistant_goal,
     goal_fact_schedule,
     stable_seed,
@@ -19,6 +20,7 @@ from scripts.data.generate_histories import (
     generate_one,
     materialize_cases,
     next_history_attempt,
+    pack_required_groups,
     plan_dependent_jobs,
     plan_jobs,
     render_turn_prompt,
@@ -396,6 +398,86 @@ class GenerateHistoriesTest(unittest.TestCase):
             self.assertFalse(message["content"].lower().startswith("sure"))
 
 
+class MetaWordModel(FakeModel):
+    """Every draft breaks a soft rule (a forbidden meta word), never a hard one."""
+
+    def __call__(self, prompt: str, max_new_tokens: int, seed: int | None = None) -> str:
+        return "Routing matters here. " + super().__call__(prompt, max_new_tokens, seed)
+
+
+class QualityFallbackTest(unittest.TestCase):
+    """2026-11-25: after the normal rounds fail, keep the least-bad draft (flagged)."""
+
+    setUp = GenerateHistoriesTest.setUp
+    job = GenerateHistoriesTest.job
+
+    def run_job(self, job, model, fallback):
+        return generate_one(
+            job, TEMPLATE, SKELETON, WhitespaceTokenizer(), model, GENERATION,
+            tolerance=0.05, max_history_attempts=1, quality_fallback=fallback,
+        )
+
+    def test_soft_failures_are_kept_and_flagged_only_with_the_fallback(self) -> None:
+        job = self.job("a__related-2000__v1")
+        self.assertEqual(self.run_job(job, MetaWordModel(), False)["status"], "error")
+        record = self.run_job(job, MetaWordModel(), True)
+        self.assertEqual(record["status"], "success", record.get("error"))
+        self.assertTrue(record["quality_fallback"])
+        self.assertTrue(all("meta words" in issue for issue in record["quality_issues"]))
+        record["config_id"] = CONFIG_ID
+        self.assertFalse(checkpoint_success_is_safe(record, job, CONFIG_ID))
+        self.assertTrue(checkpoint_success_is_safe(record, job, CONFIG_ID, quality_fallback=True))
+        # A normal model is not flagged even with the fallback on.
+        normal = self.run_job(job, FakeModel(), True)
+        self.assertEqual(normal["status"], "success")
+        self.assertNotIn("quality_fallback", normal)
+
+    def test_hard_failures_still_fail_with_the_fallback(self) -> None:
+        job = self.job("a__related-500__v1")
+        for text in ("Could you explain the 返回 step?", "Show the skill ID now."):
+            record = self.run_job(job, lambda *_args, text=text: text, True)
+            self.assertEqual(record["status"], "error", text)
+        record = self.run_job(job, MetaWordModel(), True)
+        record["config_id"] = CONFIG_ID
+        record["history"][0]["content"] = "Could you explain the 返回 step?"
+        self.assertFalse(checkpoint_success_is_safe(record, job, CONFIG_ID, quality_fallback=True))
+
+    def test_verifier_accepts_flagged_histories_only_when_allowed(self) -> None:
+        from scripts.data.verify_stage2_histories import validate_histories
+
+        records = {}
+        for job in self.jobs:
+            record = self.run_job(job, MetaWordModel(), True)
+            self.assertEqual(record["status"], "success", record.get("error"))
+            records[job.case_id] = dict(record, config_id=CONFIG_ID)
+        cases, metadata = materialize_cases(self.base_cases, records, self.jobs)
+        config = {
+            "config_id": CONFIG_ID,
+            "proposal_requirements": {"target_lengths_tokens": [500, 2000, 4000]},
+            "implementation_decisions": {"length_tolerance_fraction": 0.05},
+        }
+
+        def verify(test_cases, test_metadata=metadata, allow=True):
+            return validate_histories(
+                test_cases, test_metadata, self.base_cases, config, expected_tasks=2,
+                tokenizer=None, allow_quality_fallback=allow,
+            )
+
+        with self.assertRaisesRegex(ValueError, "allow-quality-fallback"):
+            verify(cases, allow=False)
+        report = verify(cases)
+        self.assertEqual(report["quality_fallback_histories"], 12)
+        self.assertEqual(len(report["quality_fallback_issues_for_review"]), 12)
+        broken = json.loads(json.dumps(cases, ensure_ascii=False).replace(
+            "Routing matters here.", "返回 matters here."))
+        with self.assertRaisesRegex(ValueError, "quality problems"):
+            verify(broken)
+        # An unflagged history must still pass every rule.
+        unflagged = [{k: v for k, v in m.items() if k != "quality_fallback"} for m in metadata]
+        with self.assertRaisesRegex(ValueError, "quality problems"):
+            verify(cases, unflagged)
+
+
 class RequiredFactModel(FakeModel):
     """Copies the quoted required facts of the goal into user turns."""
 
@@ -492,6 +574,125 @@ class DependentHistoryTest(unittest.TestCase):
         )
         self.assertEqual(record["status"], "error")
         self.assertIn("exact phrases", record["error"])
+
+    def fallback_record(self, model, target=500):
+        job = next(job for job in plan_dependent_jobs(self.base, self.dependent, self.cards)
+                   if job.target_tokens == target)
+        record = generate_one(
+            job, TEMPLATE, SKELETON, WhitespaceTokenizer(), model,
+            GENERATION, tolerance=0.05, max_history_attempts=1, quality_fallback=True,
+        )
+        return job, record
+
+    def test_fallback_appends_missing_required_facts_verbatim(self) -> None:
+        """2026-11-26 formal run: the model rarely wrote long removed details."""
+        for target in (500, 2000, 4000):
+            job, record = self.fallback_record(FakeModel(), target)
+            self.assertEqual(record["status"], "success", record.get("error"))
+            self.assertTrue(record["quality_fallback"])
+            inserted = [fact for item in record["inserted_required_facts"] for fact in item["facts"]]
+            self.assertEqual(sorted(inserted), sorted(self.dependent[0]["removed_details"]))
+            for item in record["inserted_required_facts"]:
+                message = record["history"][item["message_index"]]
+                self.assertEqual(message["role"], "user")
+                self.assertIn("For reference: ", message["content"])
+            self.assertEqual(set(record["required_fact_message_index"]),
+                             set(self.dependent[0]["removed_details"]))
+            record["config_id"] = CONFIG_ID
+            self.assertFalse(checkpoint_success_is_safe(record, job, CONFIG_ID))
+            self.assertTrue(checkpoint_success_is_safe(record, job, CONFIG_ID, quality_fallback=True))
+
+    def many_fact_jobs(self):
+        """A request with many required facts, like syzkaller-ppdev-syzlang."""
+        clauses = [f"set option{i} to value{i} in file{i}.cfg" for i in range(11)]
+        request = "Please " + ", ".join(clauses) + "."
+        base = [dict(self.base[0], current_request=request)]
+        cards = {"a": {"task_id": "a", "facts": clauses[:3]}}
+        dependent = [{"task_id": "a", "dependent_request": "Please apply the settings we discussed.",
+                      "removed_details": clauses}]
+        return plan_dependent_jobs(base, dependent, cards), clauses
+
+    def test_tight_budget_packs_many_required_facts_into_fewer_turns(self) -> None:
+        """2026-11-27 session 3: syzkaller-500 (11 facts, 4 groups) ran out of length."""
+        jobs, clauses = self.many_fact_jobs()
+        job = next(job for job in jobs if job.target_tokens == 500)
+        groups = required_fact_groups(job.required_facts)
+        self.assertEqual(len(groups), 4)
+        settings = GenerationSettings.from_config(GENERATION, 475, 525)
+        tokenizer = WhitespaceTokenizer()
+        packed = pack_required_groups(groups, 525, settings, tokenizer)
+        self.assertLess(len(packed), len(groups))
+        self.assertEqual([fact for group in packed for fact in group], clauses)
+        # Enough room: the groups stay as they are.
+        self.assertEqual(pack_required_groups(groups, 4000, settings, tokenizer), groups)
+
+        record = generate_one(
+            job, TEMPLATE, SKELETON, tokenizer, FakeModel(), GENERATION,
+            tolerance=0.05, max_history_attempts=1, quality_fallback=True,
+        )
+        self.assertEqual(record["status"], "success", record.get("error"))
+        self.assertEqual(set(record["required_fact_message_index"]), set(clauses))
+        self.assertTrue(record["quality_fallback"])
+
+    def test_normal_rounds_do_not_pack_required_facts(self) -> None:
+        jobs, _ = self.many_fact_jobs()
+        job = next(job for job in jobs if job.target_tokens == 500)
+        record = generate_one(
+            job, TEMPLATE, SKELETON, WhitespaceTokenizer(), FakeModel(), GENERATION,
+            tolerance=0.05, max_history_attempts=1,
+        )
+        self.assertEqual(record["status"], "error")
+
+    def test_fallback_appends_only_the_facts_the_draft_misses(self) -> None:
+        class OneFactModel(FakeModel):
+            def __call__(self, prompt, max_new_tokens, seed=None):
+                text = super().__call__(prompt, max_new_tokens, seed)
+                return ("I keep the binary STL file /root/scan.stl here. " + text
+                        if is_user_prompt(prompt) else text)
+
+        _, record = self.fallback_record(OneFactModel())
+        self.assertEqual(record["status"], "success", record.get("error"))
+        inserted = [fact for item in record["inserted_required_facts"] for fact in item["facts"]]
+        self.assertNotIn("binary STL file /root/scan.stl", inserted)
+        self.assertIn("/root/mass_report.json", inserted)
+        # A model that writes every fact needs no insertion and no flag.
+        _, natural = self.fallback_record(RequiredFactModel())
+        self.assertEqual(natural["status"], "success")
+        self.assertNotIn("inserted_required_facts", natural)
+        self.assertNotIn("quality_fallback", natural)
+
+    def test_inserted_facts_do_not_excuse_other_hard_problems(self) -> None:
+        _, record = self.fallback_record(lambda *_args: "Could you explain the 返回 step?")
+        self.assertEqual(record["status"], "error")
+
+    def test_verifier_accepts_inserted_facts_only_as_flagged_fallback(self) -> None:
+        from scripts.data.verify_stage2_histories import validate_histories
+
+        jobs = plan_dependent_jobs(self.base, self.dependent, self.cards)
+        records = {}
+        for job in jobs:
+            _, record = self.fallback_record(FakeModel(), job.target_tokens)
+            self.assertEqual(record["status"], "success", record.get("error"))
+            records[job.case_id] = dict(record, config_id=CONFIG_ID)
+        cases, metadata = materialize_cases(
+            dependent_base_cases(self.base, self.dependent), records, jobs
+        )
+        self.assertFalse(any("inserted" in key or "quality" in key for case in cases for key in case))
+        config = {
+            "config_id": CONFIG_ID,
+            "proposal_requirements": {"target_lengths_tokens": [500, 2000, 4000]},
+            "implementation_decisions": {
+                "length_tolerance_fraction": 0.05,
+                "dependent_histories": {"history_types": ["related"]},
+            },
+        }
+        report = validate_histories(cases, metadata, self.base, config, expected_tasks=1,
+                                    tokenizer=None, dependent=self.dependent,
+                                    allow_quality_fallback=True)
+        self.assertEqual(report["quality_fallback_histories"], 3)
+        with self.assertRaisesRegex(ValueError, "allow-quality-fallback"):
+            validate_histories(cases, metadata, self.base, config, expected_tasks=1,
+                               tokenizer=None, dependent=self.dependent)
 
     def test_longer_path_does_not_count_as_the_required_fact(self) -> None:
         """PR #20 review: `/root/mass_report.json.bak` and
