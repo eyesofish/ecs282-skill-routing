@@ -42,31 +42,41 @@ def inputs(args, cases):
         raw = (args.rewrite_run / name).read_bytes()
         if hashlib.sha256(raw).hexdigest() != REPLAY_ID[field]:
             raise ValueError(f"{args.rewrite_run / name}: SHA-256 differs from the frozen #12 rewrite run")
-    manifest_data = (args.cache_dir / "manifest.json").read_bytes()
-    manifest = json.loads(manifest_data.decode("utf-8"))
-    _require_fields(manifest, {"schema": 2, "rows": len(pool), "dimension": 768, "dtype": "<f4"}, "cache manifest")
-    _require_fields(manifest["encoder"], {"model": "intfloat/multilingual-e5-base",
-                    "revision": identity["tokenizer_revision"]}, "cache encoder")
+    identity.update(dense_cache_identity(args.cache_dir, len(pool), identity["tokenizer_revision"]))
     identity.update(no_history_cases_sha256=identity["cases_sha256"], cases_sha256=SOURCE_SHA256,
-                    model_weights_sha256=weights_sha, cache_manifest_sha256=hashlib.sha256(manifest_data).hexdigest(),
-                    matrix_sha256=manifest["matrix_sha256"], encoder=manifest["encoder"], rewrite_source=REPLAY_ID)
+                    model_weights_sha256=weights_sha, rewrite_source=REPLAY_ID)
     return case_ids, pool, identity
 
 
-def run_cell(args, binary, cases, folder, run_id, method, strategy):
+def dense_cache_identity(cache_dir, count, revision):
+    manifest_data = (cache_dir / "manifest.json").read_bytes()
+    manifest = json.loads(manifest_data.decode("utf-8"))
+    _require_fields(manifest, {"schema": 2, "rows": count, "dimension": 768, "dtype": "<f4"}, "cache manifest")
+    _require_fields(manifest["encoder"], {"model": "intfloat/multilingual-e5-base",
+                    "revision": revision}, "cache encoder")
+    return {"cache_manifest_sha256": hashlib.sha256(manifest_data).hexdigest(),
+            "matrix_sha256": manifest["matrix_sha256"], "encoder": manifest["encoder"]}
+
+
+def cell_command(args, binary, cases, folder, run_id, method, strategy):
     cmd = [str(binary), "--input", str(cases), "--output-dir", str(folder / "runner"),
            "--run-id", run_id, "--retriever", method, "--strategy", strategy, "--top-k", "20",
            "--python", sys.executable, "--retrieval-repo", str(args.retrieval_repo),
            "--model-dir", str(args.model_dir), "--candidates", str(args.candidates), "--retrieval-timeout", "5m"]
     if method != "bm25":
         cmd.extend(["--cache-dir", str(args.cache_dir)])
+    return cmd
+
+
+def run_cell(args, binary, cases, folder, run_id, method, strategy):
+    cmd = cell_command(args, binary, cases, folder, run_id, method, strategy)
     if strategy == "query_rewriting":
         cmd.extend(["--rewrite-run", str(args.rewrite_run)])
     _execute(cmd, ROOT)
     return {"status": "passed", "run_id": run_id}
 
 
-def validate_cell(args, cases, folder, run_id, method, strategy, case_ids, pool, identity):
+def validate_cell(args, cases, folder, run_id, method, strategy, case_ids, pool, identity, *, replay_id=REPLAY_ID):
     _validate_runner(folder, cases, run_id, args.retrieval_repo, args.model_dir, args.candidates,
                      identity, method=method, strategy=strategy, expected_count=len(case_ids))
     config = json.loads((folder / "runner/run_config.json").read_text(encoding="utf-8"))
@@ -76,8 +86,8 @@ def validate_cell(args, cases, folder, run_id, method, strategy, case_ids, pool,
                         "cache_manifest_sha256": identity["cache_manifest_sha256"], "device": encoder["device"],
                         "num_threads": encoder["torch_num_threads"], "batch_size": encoder["batch_size"]},
                         "run_config.retrieval")
-    if strategy == "query_rewriting":
-        _require_fields(config.get("rewrite_replay"), {**REPLAY_ID, "api_calls": 0}, "run_config.rewrite_replay")
+    if strategy == "query_rewriting" and replay_id is not None:
+        _require_fields(config.get("rewrite_replay"), {**replay_id, "api_calls": 0}, "run_config.rewrite_replay")
     for row in _records(folder / "runner/predictions.jsonl"):
         problem = _ranking_problem(row, pool, "runner", run_id, strategy, method)
         if problem:

@@ -33,6 +33,10 @@ The [nine-run development comparison](specs/006-dev105-retrieval/quickstart.md)
 runs those same inputs through BM25, multilingual E5 and RRF. It scores each
 run with A's evaluator and checks every ranking against B's Python interface.
 
+The [cohort runner](specs/007-cohort-runner/quickstart.md) takes an explicit
+case file, shares one rewrite per case across all three retrievers, and produces
+nine prediction files for A. Run the main and diagnostic cohorts separately.
+
 ---
 
 ## 1. What Is Ready and What Is Not

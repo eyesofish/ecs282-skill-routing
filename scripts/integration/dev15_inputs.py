@@ -158,7 +158,16 @@ def preflight(
 ) -> tuple[list[str], set[str], dict]:
     check_evaluator(root)
     case_ids = read_cohort(root / CASES)
-    retrieval_commit = check_retrieval(retrieval_repo)
+    candidate_ids, identity = retrieval_inputs(root, retrieval_repo, model_dir, candidates)
+    identity.update(runner_source_commit=RUNNER_SOURCE_COMMIT, evaluator_commit=EVALUATOR_COMMIT,
+                    cases_sha256=CASES_SHA256)
+    return case_ids, candidate_ids, identity
+
+
+def retrieval_inputs(root: Path, retrieval_repo: Path, model_dir: Path, candidates: Path,
+                     revision: str = RETRIEVAL_COMMIT) -> tuple[set[str], dict]:
+    """Check the candidate pool, tokenizer and B checkout independently of cases and gold."""
+    retrieval_commit = check_retrieval(retrieval_repo, revision)
     tokenizer_hashes = check_tokenizer(model_dir)
     manifest = json.loads((root / CANDIDATE_MANIFEST).read_text(encoding="utf-8"))
     expected = manifest["output"]
@@ -171,10 +180,7 @@ def preflight(
         "integration_changes": _git(root, "status", "--porcelain", "--", "cmd/runner",
                                     "internal/runner", "contracts", "go.mod", "go.sum",
                                     "scripts/integration").splitlines(),
-        "runner_source_commit": RUNNER_SOURCE_COMMIT,
-        "evaluator_commit": EVALUATOR_COMMIT,
         "retrieval_commit": retrieval_commit,
-        "cases_sha256": CASES_SHA256,
         "dataset_revision": manifest["dataset"]["revision"],
         "candidate_count": len(candidate_ids),
         "candidate_bytes": actual_bytes,
@@ -182,4 +188,4 @@ def preflight(
         "tokenizer_revision": TOKENIZER_REVISION,
         "tokenizer_sha256": tokenizer_hashes,
     }
-    return case_ids, candidate_ids, identity
+    return candidate_ids, identity
