@@ -10,7 +10,7 @@
 % Standard package includes
 \usepackage{times}
 \usepackage{latexsym}
-\usepackage{booktabs}
+\usepackage{booktabs}   % ADDED relative to the course template: needed by the two tables in Sec. 3.
 
 % For proper rendering and hyphenation of words containing Latin characters (including in bib files)
 \usepackage[T1]{fontenc}
@@ -32,11 +32,17 @@
 %
 % and set <dim> to something 5cm or larger.
 
-
 \title{When Does Conversation History Help Retrieve the Right Skill?}
 \author{Yang Yu \quad Shiyu Zhang \quad Sijia Fan\\University of California, Davis}
+
 \begin{document}
 \maketitle
+
+% =====================================================================
+% ABSTRACT -- FILLED. 180 words, within the template's 100-200.
+% Every number here also appears in Sec. 3 and is traceable to the release.
+% Reread once Sec. 4 and Sec. 5 get a human pass.
+% =====================================================================
 \begin{abstract}
 Before an assistant executes a skill, it must retrieve the right entry from a
 catalog. We ask two questions about the conversation that precedes a request.
@@ -54,6 +60,9 @@ first result: with history, the rewriter copies output requirements from the
 conversation and drops the tool-level terms that match skill descriptions.
 \end{abstract}
 
+% =====================================================================
+% SECTION 1 -- FILLED from the local full draft.
+% =====================================================================
 \section{Introduction}
 A user asks an assistant to check \emph{the two problems we discussed}. In one of our diagnostic requests, this phrase refers to route oscillation and route leaks in an Azure network. The latest message still specifies where to find the input files and how to deliver the report, but it omits the words that distinguish a networking skill from a generic file-analysis skill. A user who names both problems in the latest request presents a different challenge. Adding an earlier conversation about another task can give the retriever more terms that point to the wrong skill.
 
@@ -62,34 +71,138 @@ We study the decision an assistant makes before it executes a skill. Which entri
 We cross three ways of constructing a query with three retrieval methods. This design lets us trace a change in rank back to the text supplied to a retriever and examine whether the same change also affects a retriever that uses a different matching rule.
 
 \section{Method}
-\subsection{Tasks and conversation histories}
-We use the skill catalog and relevance judgments from SkillRouter Eval Core \citep{skillrouterdata}. The catalog contains 79,141 entries. A candidate is indexed by its name and description. The split reserves 15 tasks for development and 60 for the main evaluation. Gold skill identifiers are stored separately from router inputs. The router sees the current user request and, when the strategy calls for it, the preceding turns. Case identifiers allow us to join predictions with labels after retrieval.
 
+% =====================================================================
+% SECTION 2.1 -- FILLED (problem definition). Establishes what 2.2 assumes:
+% the router returns a ranked list of skill identifiers for the current
+% request, and the catalog is fixed. The cohort description moved to Sec. 3.1.
+% =====================================================================
+\subsection{Preliminaries}
+We study the retrieval step of a skill router. Given the current user request,
+and when the strategy calls for it the preceding turns of the conversation, the
+router returns a ranked list of skill identifiers drawn from a fixed catalog. We
+use the skill catalog and relevance judgments from SkillRouter Eval Core
+\citep{skillrouterdata}. The catalog contains 79,141 entries, and a candidate is
+indexed by its name and description. The split reserves 15 tasks for development
+and 60 for the main evaluation. Gold skill identifiers are stored separately from
+router inputs, so no gold text can reach a query, and case identifiers let us
+join predictions with labels after retrieval.
+
+% =====================================================================
+% SECTION 2.2 -- OWNER: Yang Yu. WRITTEN.
+% =====================================================================
+\subsection{Techniques}
+The router has two replaceable parts. One turns a conversation into a retrieval
+query; the other ranks catalog entries against that query. We cross three
+choices for the first part with three for the second, which gives nine
+configurations that share one catalog and one set of case inputs. Every run
+returns the top 20 distinct skill identifiers in rank order, and a rank past 20
+is recorded as absent rather than estimated.
+
+\paragraph{Query construction.}
+\textbf{Query Only} passes the current request and ignores the conversation. For
+a fixed retriever its ranking should be identical across all history conditions
+of a task because its input is identical, so it serves as a control on the
+pipeline rather than as a competitive method. \textbf{Fixed Window} gives the
+current request priority inside a 256-token query budget and spends whatever
+space remains on the most recent turns. A fact introduced early in a long
+conversation can fall outside the window, so this strategy trades coverage of the
+history for a bounded query length. \textbf{Query Rewriting} sends the history
+and the current request to a hosted model and asks for a self-contained retrieval
+query. We store every rewrite and feed the same stored text to all three
+retrievers, which lets us trace a rank change to specific words instead of to a
+difference in what each retriever received.
+
+\paragraph{Retrieval and ranking.}
+A candidate is indexed by its name and description. BM25 scores lexical overlap
+between the query and each entry. The dense retriever embeds queries and entries
+with multilingual-E5-base and ranks candidates by vector similarity
+\citep{wang2024e5}. Reciprocal rank fusion (RRF) merges the lexical and dense
+rankings by summing contributions that decrease with a candidate's rank in each
+list, so an entry that both retrievers place reasonably high can outrank one that
+only a single retriever favours. The three retrievers read the same query text
+for a given case, which keeps any difference between them attributable to the
+matching rule.
+
+\paragraph{Models and settings.}
+Two pretrained models do the generation work. Qwen2.5-3B-Instruct, approximately
+3.09 billion parameters, generated the conversation histories. The rewrites come
+from \texttt{deepseek-flash} through the DeepSeek API, whose parameter count the
+provider does not publish; the recorded settings are prompt version
+\texttt{standalone-en-v1}, thinking disabled, temperature 0, and a 128-token
+output cap. Retrieval uses multilingual-E5-base, approximately 278 million
+parameters, for the dense index, and a SentencePiece tokenizer shared with it for
+BM25. No model is fine-tuned. Every component runs in inference only, and each
+run records its code revision, input checksum and candidate-file checksum.
+
+\section{Experiments}
+
+% =====================================================================
+% SECTION 3.1 -- FILLED from the local full draft.
+% Holds the single copy of the cohort sizes and the history-quality fallback
+% counts; Sec. 3.7 cross-references this section instead of restating them.
+% =====================================================================
+\subsection{Dataset}
+\label{sec:dataset}
 The main evaluation contains 420 cases covering seven versions of each of 60 tasks. One has no history. The other six cross two topics (related or unrelated to the current request) with three target history lengths (500, 2,000, and 4,000 tokens). The final request and its relevance judgments stay fixed across all seven versions.
 
 The diagnostic set contains 80 cases. For each of 20 held-out tasks, we replaced details in the original request with references to earlier turns and retained the original task's gold labels. Each dependent request appears alone and with a related history at each of the three lengths. In the Azure example, the latest request refers to ``the two problems we discussed.'' The omitted details identify BGP route oscillation and route leaks in Azure Virtual WAN. The generator records where it placed each required fact in the user turns. The released histories passed checks for fact coverage and length.
 
 We generated histories with Qwen2.5-3B-Instruct. When a history still failed a quality check after repeated attempts, we retained a draft if it met the hard requirements, including token length and checks for answer leakage. Such drafts could still contain repeated wording. This fallback supplied 64 of 360 main histories and 54 of 60 diagnostic histories. In 50 diagnostic histories, a user turn received the missing detail verbatim. A system might therefore recover an unusually explicit cue. The two case manifests identify the affected histories.\footnote{\href{https://github.com/eyesofish/ecs282-skill-routing/blob/117b1c82476de7bcef433050cc32472986cfcb73/docs/formal_test_cases.md}{Dataset release and verification record, November 27, 2026.}}
 
-\subsection{Query construction and ranking}
-\textbf{Query Only} uses the current request. For a given retrieval method, its ranking should be identical across the seven main conditions because its input is identical. This provides a direct check on the experiment. \textbf{Fixed Window} prioritizes the current request within a 256-token query budget and uses the remaining space for recent history. A fact introduced early in a long conversation may fall outside the window. \textbf{Query Rewriting} gives DeepSeek the history and current request and asks it to produce a self-contained retrieval query. All three retrievers receive the same saved rewrite for a case. We can therefore inspect exactly which words each retriever received.
+% =====================================================================
+% SECTION 3.2 - 3.7 -- OWNER: Yang Yu. WRITTEN.
+% =====================================================================
+\subsection{Runs and scoring}
+A development rehearsal exercised all nine configurations on 105 provisional
+cases, 15 tasks across seven conditions, and all 945 case--configuration pairs
+produced rankings. We then ran the same nine configurations separately on the two
+held-out cohorts. Every run returned a prediction for every case: 420 of 420 in
+each of the nine main runs and 80 of 80 in each of the nine diagnostic runs, with
+no error, missing, invalid or unexpected record. That is 3,780 main and 720
+diagnostic predictions, all of which passed strict scoring. The
+\href{https://github.com/eyesofish/ecs282-skill-routing/releases/tag/formal-retrieval-117b1c8}{experiment
+release} provides the run identifiers, scores and task-paired estimates for each
+cohort.
 
-For each query, BM25 scores lexical matches against the catalog. The dense retriever embeds queries and catalog entries with multilingual-E5-base (approximately 278 million parameters) and ranks candidates by vector similarity \citep{wang2024e5}. Reciprocal rank fusion (RRF) combines the lexical and dense rankings by summing contributions that decrease with a candidate's rank in each list. Each successful run returns the top 20 distinct skill identifiers in rank order. The nine configurations use the same catalog and case inputs.
+Hit@1 and Hit@5 measure whether a gold skill appears at rank one or within the
+first five results. MRR@20 gives credit according to the reciprocal rank of the
+first gold skill in the top 20. NDCG@10 uses graded relevance to reward a ranking
+that puts more relevant skills nearer the top. We compare methods on matched
+tasks and retain the condition labels, so a difference between a related and an
+unrelated history can be examined at the same target length.
 
-\subsection{Scoring and comparisons}
-Hit@1 and Hit@5 measure whether a gold skill appears at rank one or within the first five results. MRR@20 gives credit according to the reciprocal rank of the first gold skill in the top 20. NDCG@10 uses graded relevance to reward a ranking that puts more relevant skills nearer the top. Each run records a prediction or an explicit error for every case. We compare methods on matched tasks and retain the condition labels so that a difference between related and unrelated histories can be examined at the same target length.
+The two cohorts answer different questions and need different references. For a
+complete request, the same request without history gives a reference ranking, and
+we report the task-paired change from it. For a dependent request, removing the
+history removes evidence the router needs, so we report the gain over the
+no-history version rather than a loss from it. Differences are paired by task,
+and brackets give a 95\% bootstrap interval over tasks (10,000 resamples, seed
+282). The ``change with history'' blocks average each task over its nonempty
+history conditions before the comparison.
 
-For each diagnostic history length, we compare strategies for the same task and retriever against the dependent request with no history. We inspect the effective query after truncation to see whether an omitted fact reached the retriever, then locate the first core gold skill in the top 20. This distinguishes a fact lost at the window boundary from a fact recovered by the rewrite yet absent from the effective query.
+Alongside the metrics we inspect the stored queries. For each case we read the
+effective query after truncation to see whether an omitted fact reached the
+retriever at all, then locate the first core gold skill in the top 20. This
+separates a fact lost at the window boundary from a fact that the rewrite
+recovered but that never reached the retriever.
 
-\section{Experiments}
-A development rehearsal exercised all nine configurations on 105 provisional cases (15 tasks across seven conditions). All 945 case--configuration pairs produced rankings. We then ran the same nine configurations separately on the two held-out cohorts. All 3,780 main and 720 diagnostic predictions passed strict scoring. The \href{https://github.com/eyesofish/ecs282-skill-routing/releases/tag/formal-retrieval-117b1c8}{experiment release} provides the run identifiers, scores and task-paired estimates for each cohort.
-Every run returned a prediction for every case: 420 of 420 in each of the nine
-main runs and 80 of 80 in each of the nine diagnostic runs, with no error,
-missing, invalid or unexpected record. Table~\ref{tab:results} reports MRR@20.
-Differences are paired by task against the same task's empty-history case, and
-brackets give a 95\% bootstrap interval over tasks (10,000 resamples, seed 282).
-The ``change with history'' blocks average each task over its nonempty history
-conditions before the comparison.
+\subsection{Results}
+Table~\ref{tab:paired} is the main result: history lowers the score of a
+rewritten complete request and raises the score of a dependent request.
+Table~\ref{tab:metrics} reports all four metrics averaged over every case in a
+cohort and shows that Query Rewriting leads on every metric in both cohorts,
+although Query Only and Fixed Window change places between metrics.
+
+The two tables cut the data differently, and the difference is itself
+informative. In Table~\ref{tab:paired} the upper block of each pair is the
+empty-history value alone, so Query Only and Fixed Window coincide there: with no
+history to read, the window holds nothing but the request. Each cell of
+Table~\ref{tab:metrics} instead averages the empty-history case together with the
+six main or three diagnostic history conditions. Query Rewriting on the main
+cohort therefore reads 0.588 MRR@20 without history and 0.528 once the history
+conditions are averaged in. Those two numbers are two views of one effect, and
+the paired change of $-$0.070 measures it directly.
 
 \begin{table*}[t]
 \centering
@@ -124,43 +237,76 @@ the empty-history value; the lower block gives the task-paired change when a
 history is present, averaged over the six main or three diagnostic history
 conditions, with a 95\% bootstrap interval. History lowers the score of a
 rewritten complete request and raises the score of a dependent request.}
-\label{tab:results}
+\label{tab:paired}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{llcccccccc}
+\toprule
+& & \multicolumn{4}{c}{Main cohort (420 cases)} & \multicolumn{4}{c}{Diagnostic cohort (80 cases)} \\
+\cmidrule(lr){3-6} \cmidrule(lr){7-10}
+Retriever & Strategy & Hit@1 & Hit@5 & MRR@20 & NDCG@10 & Hit@1 & Hit@5 & MRR@20 & NDCG@10 \\
+\midrule
+BM25 & Query Only      & 0.400 & 0.517 & 0.467 & 0.375 & 0.000 & 0.000 & 0.003 & 0.000 \\
+     & Fixed Window    & 0.393 & 0.519 & 0.461 & 0.369 & 0.125 & 0.200 & 0.165 & 0.099 \\
+     & Query Rewriting & 0.426 & 0.657 & 0.528 & 0.431 & 0.313 & 0.500 & 0.395 & 0.313 \\
+\addlinespace
+E5   & Query Only      & 0.267 & 0.500 & 0.357 & 0.278 & 0.000 & 0.000 & 0.004 & 0.000 \\
+     & Fixed Window    & 0.269 & 0.471 & 0.355 & 0.273 & 0.125 & 0.200 & 0.156 & 0.095 \\
+     & Query Rewriting & 0.395 & 0.540 & 0.463 & 0.351 & 0.150 & 0.300 & 0.222 & 0.174 \\
+\addlinespace
+RRF  & Query Only      & 0.450 & 0.617 & 0.527 & 0.415 & 0.050 & 0.050 & 0.050 & 0.020 \\
+     & Fixed Window    & 0.431 & 0.612 & 0.514 & 0.404 & 0.188 & 0.288 & 0.243 & 0.173 \\
+     & Query Rewriting & \textbf{0.471} & \textbf{0.683} & \textbf{0.568} & \textbf{0.439} & \textbf{0.313} & \textbf{0.500} & \textbf{0.395} & \textbf{0.312} \\
+\bottomrule
+\end{tabular}
+\caption{All four metrics, averaged over every case in a cohort, including the
+empty-history case and all history conditions. Query Rewriting leads on every
+metric in both cohorts, and the gap over Query Only is far wider in the
+diagnostic cohort, where the request alone is not enough to identify the task.
+These averages pool conditions and so do not isolate the effect of history;
+Table~\ref{tab:paired} does that by pairing each history condition against the
+same task's empty-history case.}
+\label{tab:metrics}
 \end{table*}
 
 \subsection{Complete requests}
 Query Only behaves as the control requires. Its ordered top 20 matched the same
 task's empty-history ranking in all 1,080 comparable method--task--condition
 pairs of the main cohort and all 180 pairs of the diagnostic cohort, so a change
-elsewhere in the table comes from the query text and not from the pipeline.
+elsewhere in Table~\ref{tab:paired} comes from the query text and not from the
+pipeline.
 
-Fixed Window changes almost nothing here, and the stored queries explain why.
-The median main request occupies 417.5 tokens of the 256-token budget before
+Fixed Window changes almost nothing here, and the stored queries explain why. The
+median main request occupies 417.5 tokens of the 256-token budget before
 truncation, so the window usually holds no history at all. Under
 \texttt{related-4000}, the BM25 effective query is identical to the no-history
-query for 45 of 60 tasks. The small paired differences in Table~\ref{tab:results}
+query for 45 of 60 tasks. The small paired differences in Table~\ref{tab:paired}
 therefore measure how often any history reaches the retriever, not how much it
 helps: Fixed Window changes the MRR@20 of at most 6 of 60 tasks per retriever.
 
-Query Rewriting is the strongest strategy in every cell of the upper block, and
-it remains ahead of Query Only once history is present ($+$0.051
-[$-$0.046, $+$0.144] for BM25, $+$0.103 [$+$0.030, $+$0.181] for E5, $+$0.035
-[$-$0.044, $+$0.112] for RRF). Its advantage is largest without history:
-$+$0.121 [$+$0.010, $+$0.229] for BM25 and $+$0.123 [$+$0.035, $+$0.210] for E5.
-Conditioning the rewrite on a conversation costs accuracy. For BM25 the paired
-loss excludes zero; for E5 and RRF the intervals include zero, but the direction
-is consistent: the rewrite with history is worse than the same task's rewrite
-without history in 18, 21 and 23 of 60 tasks and better in 12, 11 and 10. The
-largest single condition is BM25 at \texttt{related-4000} ($-$0.095
-[$-$0.165, $-$0.030]); the smallest is RRF at \texttt{unrelated-500}
-($-$0.006).
+Query Rewriting is the strongest strategy in every cell of the upper block, and it
+remains ahead of Query Only once history is present ($+$0.051 [$-$0.046,
+$+$0.144] for BM25, $+$0.103 [$+$0.030, $+$0.181] for E5, $+$0.035 [$-$0.044,
+$+$0.112] for RRF). Its advantage is largest without history: $+$0.121 [$+$0.010,
+$+$0.229] for BM25 and $+$0.123 [$+$0.035, $+$0.210] for E5. Conditioning the
+rewrite on a conversation costs accuracy. For BM25 the paired loss excludes zero;
+for E5 and RRF the intervals include zero, but the direction is consistent. The
+rewrite with history is worse than the same task's rewrite without history in 18,
+21 and 23 of 60 tasks, and better in 12, 11 and 10. The largest single condition
+is BM25 at \texttt{related-4000} ($-$0.095 [$-$0.165, $-$0.030]); the smallest is
+RRF at \texttt{unrelated-500} ($-$0.006).
 
 The topic of the history matters less than its presence. Comparing a related
 history with an unrelated one of the same length, paired by task, gives
-differences of at most 0.068 MRR@20, and every interval includes zero: the
-widest is RRF at 500 tokens ($-$0.068 [$-$0.153, $+$0.013]), and BM25 at 2,000
-tokens is $+$0.001 [$-$0.060, $+$0.062]. With 60 tasks we cannot separate a
-conversation about the same task from a conversation about a different one.
-What costs accuracy is conditioning the rewrite on a conversation at all.
+differences of at most 0.068 MRR@20, and every interval includes zero: the widest
+is RRF at 500 tokens ($-$0.068 [$-$0.153, $+$0.013]), and BM25 at 2,000 tokens is
+$+$0.001 [$-$0.060, $+$0.062]. With 60 tasks we cannot separate a conversation
+about the same task from a conversation about a different one. What costs accuracy
+is conditioning the rewrite on a conversation at all.
 
 \subsection{Dependent requests}
 The dependent request alone retrieves almost nothing: MRR@20 is 0.003 for BM25,
@@ -168,12 +314,13 @@ The dependent request alone retrieves almost nothing: MRR@20 is 0.003 for BM25,
 retrievers. Rewriting the dependent request without a history does not help
 either, which confirms that the missing information is absent from the request
 rather than merely phrased poorly. Both strategies that can see the conversation
-recover a large part of the gap, and every interval in the lower block excludes
-zero. Query Rewriting recovers more than Fixed Window and improves 17 of 20
-tasks for BM25. Fixed Window peaks at 2,000 tokens (0.309 for BM25, 0.420 for
-RRF) and falls back at 4,000 (0.202 and 0.358), which is what a 256-token window
-over a longer conversation predicts; no diagnostic query was truncated, so the
-required fact is either inside the window or outside it.
+recover a large part of the gap, and every interval in the lower block of
+Table~\ref{tab:paired} excludes zero. Query Rewriting recovers more than Fixed
+Window and improves 17 of 20 tasks for BM25. Fixed Window peaks at 2,000 tokens
+(0.309 for BM25, 0.420 for RRF) and falls back at 4,000 (0.202 and 0.358), which
+is what a 256-token window over a longer conversation predicts; no diagnostic
+query was truncated, so the required fact is either inside the window or outside
+it.
 
 One task appears in both cohorts and shows the two effects together. For
 \texttt{earthquake-plate-calculation}, the diagnostic case at 2,000 tokens under
@@ -198,32 +345,61 @@ tolerances and an output file name, and the rank falls to 9; the
 \texttt{pytesseract} and ranks the gold skill first, while the history rewrites
 drop the tool names, add a spreadsheet name and a rounding rule, and fall to
 ranks 2--5. The opposite also occurs: in \texttt{mars-clouds-clustering} the
-history rewrites add a custom distance metric and parallelisation, which match
-two gold skills and lift the rank from 6 to 1. Because each case is rewritten by
-a separate model call, the unrelated-history cells bound how much of this
-movement is rewrite variance rather than information from the history.
+history rewrites add a custom distance metric and parallelisation, which match two
+gold skills and lift the rank from 6 to 1. Because each case is rewritten by a
+separate model call, the unrelated-history cells bound how much of this movement
+is rewrite variance rather than information from the history.
 
 \subsection{Limitations}
-The history generator fell back to its least-bad draft for 64 of 360 main
-histories and 54 of 60 diagnostic histories. Repeating the main analysis on the
-356 cases whose histories were not flagged leaves the picture unchanged (RRF
-Query Rewriting 0.566 against 0.568). The diagnostic cohort does not support the
-same check: only 1, 4 and 1 fallback-free history--baseline pairs remain at 500,
-2,000 and 4,000 tokens, and 50 of the 60 diagnostic histories received their
-omitted detail verbatim during the fallback. The diagnostic recovery is therefore
-an upper bound on what a router would achieve on a natural conversation. A manual
-review of 18 sampled histories, one flagged and one clean per generated
+Section~\ref{sec:dataset} reports how often the history generator fell back to
+its least-bad draft. Repeating the main analysis on the 356 cases whose histories
+were not flagged leaves the picture unchanged (RRF Query Rewriting 0.566 against
+0.568). The diagnostic cohort does not support the same check: only 1, 4 and 1
+fallback-free history--baseline pairs remain at 500, 2,000 and 4,000 tokens, and
+the verbatim insertions noted in Section~\ref{sec:dataset} make the diagnostic
+recovery an upper bound on what a router would achieve on a natural conversation.
+A manual review of 18 sampled histories, one flagged and one clean per generated
 condition, rated 5 usable, 12 usable with a noted flaw and 1 bad: a user turn in
 one dependent case contains generator instructions. The cohort was already frozen
 and scored, so that case was kept and is counted among the flagged histories.
 Finally, we evaluate one rewriter, one history generator, a single 256-token
 budget and a top-20 cutoff, and a rank beyond 20 is recorded only as absent.
 
+% =====================================================================
+% SECTION 4 -- FILLED from the local full draft, but THIN. Needs a human pass.
+%
+% The two paragraphs below cover Laban et al. on multi-turn task specification
+% and E5 on query/passage representation. They are usable as-is for a draft.
+%
+% WHAT TO ADD, given that results now exist:
+%   Our finding is narrower than "long context hurts": for a complete request a
+%   history-conditioned rewrite ranks a relevant skill LOWER than the same
+%   task's no-history rewrite, and the mechanism is specification crowding
+%   (Sec. 3.6), not misreading the conversation. For a dependent request the
+%   same rewrite is what recovers the ranking. Position related work against
+%   that pair of results, not against a single direction.
+%
+%   The proposal (project/proposal/proposal.tex) has fuller paragraphs on
+%   LongFuncEval, SKILL.state, AdaQR (EMNLP 2024) and Meta-Tool (ACL 2025),
+%   with .bib entries in project/proposal/{adaqr,history_refs,meta}.bib.
+%   AdaQR is the closest prior work: conversational query rewriting optimised
+%   for retrieval. Worth contrasting explicitly, since we use an off-the-shelf
+%   rewriter and no training.
+%
+% CITATION PLUMBING: references.bib currently holds exactly three entries
+% (skillrouterdata, laban2025, wang2024e5), all cited. Anything added here
+% needs its entry copied in, or the build emits undefined-citation warnings.
+% =====================================================================
 \section{Related Work}
 \citet{laban2025} distributed task requirements across conversational turns and measured the effect on generated answers. Their evaluation illustrates why a model may struggle when a user reveals essential information gradually. Here the observable decision occurs earlier: even an assistant capable of executing a task can fail to retrieve a relevant skill. Retaining the ranked skill identifiers lets us measure how far a relevant candidate moved when the history changed.
 
 Multilingual E5 learns representations for queries and passages through contrastive training \citep{wang2024e5}. A rewrite that replaces a vague reference with a specific network term may help both lexical and dense retrieval. A paraphrase that preserves meaning while changing most words may affect the two methods differently. Evaluating both on the same saved text makes those explanations testable case by case.
 
+% =====================================================================
+% SECTION 5 -- FILLED from the local full draft.
+% Makes the two required moves: what the cohorts jointly imply, and where to
+% look next. Introduces no number that is not already in Sec. 3.
+% =====================================================================
 \section{Conclusion}
 The value of conversation history for skill retrieval depends on what the latest
 request already says. When the request is complete, the earlier conversation is
@@ -243,6 +419,12 @@ skill. A rewriter told which parts of a request are retrieval-bearing, or a
 budget split between task terms and specifications, would test that explanation
 directly.
 
+% Entries for the entire Anthology, followed by custom entries
+% NOTE: switch this to \bibliography{anthology,custom} if the Overleaf project
+% uses the course template's bib files. Locally it is references.bib.
 \bibliography{references}
 \bibliographystyle{acl_natbib}
+
+%\appendix
+
 \end{document}
