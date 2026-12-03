@@ -1,0 +1,6 @@
+[
+  {"skill_id": "mail", "name": "Email drafting", "description": "Write email messages", "metadata": {"source": "toy fixture"}},
+  {"skill_id": 7, "name": "Weather", "description": "Look up weather forecasts", "metadata": {"source": "toy fixture"}},
+  {"skill_id": "7", "name": "天气", "description": "查询天气预报", "metadata": {"source": "toy fixture"}},
+  {"skill_id": "mail-copy", "name": "Email drafting", "description": "Write email messages", "metadata": {"source": "toy fixture"}}
+]

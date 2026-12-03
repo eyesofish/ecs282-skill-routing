@@ -13,8 +13,14 @@ __pycache__/
 /.test-tmp/
 
 # Local evaluation reports.
-/reports/
+/reports/*
+!/reports/person_b/
 
 # Binaries from building the Go CLI at the repository root.
 /runner
 /runner.exe
+
+# Project-local dependencies, model weights and runtime artifacts.
+.venv/
+.models/
+.cache/

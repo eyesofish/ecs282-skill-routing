@@ -358,6 +358,25 @@ func TestLoadCasesRejectsWholeBatch(t *testing.T) {
 	}
 }
 
+func TestLoadCasesPreservesUnicodeAcrossJSONEscapes(t *testing.T) {
+	for _, escape := range []string{`\ud800`, `\uDC00`, `\uD800x\uDC00`, `\uD800\u0080`} {
+		line := strings.Replace(validCaseJSON, "original request", escape, 1)
+		line = strings.Replace(line, "case-1", "case-2", 1)
+		requireRejected(t, validCaseJSON+"\n"+line, "line 2: unpaired UTF-16 surrogate")
+	}
+	for encoded, expected := range map[string]string{
+		`\ud83d\uDE80`: "🚀",
+		`\\uD800`:      `\uD800`,
+		`\uFFFD`:       "�",
+	} {
+		line := strings.Replace(validCaseJSON, "original request", encoded, 1)
+		c := loadTestCase(t, line)
+		if c.CurrentRequest() != "  "+expected+"  " {
+			t.Errorf("decoded request for %q changed to %q", encoded, c.CurrentRequest())
+		}
+	}
+}
+
 func TestLoadCasesLineSizeBoundary(t *testing.T) {
 	base := strings.Replace(validCaseJSON, "  original request  ", "", 1)
 	for _, size := range []int{MaxRecordBytes - 1, MaxRecordBytes, MaxRecordBytes + 1} {

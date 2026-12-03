@@ -4,6 +4,7 @@ package runner
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -48,7 +49,10 @@ type Rewriter interface {
 	Rewrite(context.Context, []Message, string) (*RewriteAudit, error)
 }
 
-// Run records per-case failures but returns immediately on cancellation.
+var errSessionClosed = errors.New("retriever session is closed")
+
+// Run records per-case failures. Cancellation or loss of the retriever session
+// returns only completed cases and the error that interrupted the run.
 func Run(ctx context.Context, cases []Case, config Config, retriever Retriever) ([]Prediction, error) {
 	return RunWithRewriter(ctx, cases, config, retriever, nil)
 }
@@ -65,13 +69,40 @@ func RunWithRewriter(ctx context.Context, cases []Case, config Config, retriever
 // RunWithStrategy selects the retrieval input explicitly. Only the fixed-window
 // bridge and the rewrite provider receive history. Neither sees case labels.
 func RunWithStrategy(ctx context.Context, cases []Case, config Config, retriever Retriever, strategy string, rewriter Rewriter) ([]Prediction, error) {
+	var rewrite func(context.Context, Case) (*RewriteAudit, error)
+	if rewriter != nil {
+		rewrite = func(ctx context.Context, c Case) (*RewriteAudit, error) {
+			return rewriter.Rewrite(ctx, c.History(), c.CurrentRequest())
+		}
+	}
+	return runWithQueries(ctx, cases, config, retriever, strategy, rewrite)
+}
+
+// RunWithSavedRewrites pairs previously validated source audits by case ID.
+// No case identifier is included in the retrieval query or sent to a provider.
+func RunWithSavedRewrites(ctx context.Context, cases []Case, config Config, retriever Retriever, saved map[string]*RewriteAudit) ([]Prediction, error) {
+	if len(saved) != len(cases) {
+		return nil, errors.New("incomplete saved rewrite coverage")
+	}
+	for _, c := range cases {
+		audit := saved[c.CaseID()]
+		if audit == nil || audit.SourceRunID == "" || strings.TrimSpace(audit.Query) == "" {
+			return nil, errors.New("missing saved rewrite or source run for " + c.CaseID())
+		}
+	}
+	return runWithQueries(ctx, cases, config, retriever, "query_rewriting", func(_ context.Context, c Case) (*RewriteAudit, error) {
+		return saved[c.CaseID()], nil
+	})
+}
+
+func runWithQueries(ctx context.Context, cases []Case, config Config, retriever Retriever, strategy string, rewrite func(context.Context, Case) (*RewriteAudit, error)) ([]Prediction, error) {
 	if strings.TrimSpace(config.RunID) == "" || config.TopK <= 0 {
 		return nil, errors.New("run ID must not be blank and top K must be positive")
 	}
 	if retriever == nil || strings.TrimSpace(retriever.Name()) == "" {
 		return nil, errors.New("a named retriever is required")
 	}
-	if (strategy == "query_rewriting") != (rewriter != nil) {
+	if (strategy == "query_rewriting") != (rewrite != nil) {
 		return nil, errors.New("a rewriter is required only for query_rewriting")
 	}
 	var window fixedWindowRetriever
@@ -101,8 +132,8 @@ func RunWithStrategy(ctx context.Context, cases []Case, config Config, retriever
 			Method: retriever.Name(), Simulated: retriever.Simulated(), Status: "ok",
 		}
 		query := c.CurrentRequest()
-		if rewriter != nil {
-			audit, err := rewriter.Rewrite(ctx, c.History(), query)
+		if rewrite != nil {
+			audit, err := rewrite(ctx, c)
 			if cancelErr := ctx.Err(); cancelErr != nil {
 				return results, cancelErr
 			}
@@ -128,6 +159,9 @@ func RunWithStrategy(ctx context.Context, cases []Case, config Config, retriever
 			return results, cancelErr
 		}
 		if err != nil {
+			if errors.Is(err, errSessionClosed) {
+				return results, fmt.Errorf("case %q: %w", c.CaseID(), err)
+			}
 			code := "retrieval_failed"
 			var failure *Failure
 			if errors.As(err, &failure) && strings.TrimSpace(failure.Code) != "" {

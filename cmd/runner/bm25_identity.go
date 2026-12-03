@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -15,11 +16,37 @@ import (
 	"github.com/eyesofish/ecs282-skill-routing/internal/runner"
 )
 
-type bm25Identity struct {
+type retrievalIdentity struct {
 	CandidatesSHA256  string            `json:"candidates_sha256"`
 	TokenizerSHA256   map[string]string `json:"tokenizer_files_sha256"`
 	RetrievalRevision string            `json:"retrieval_revision,omitempty"`
 	RetrievalDirty    *bool             `json:"retrieval_code_dirty,omitempty"`
+}
+
+// B validates the entire manifest and vector matrix while opening its index.
+// Use the manifest's execution settings so query encoding matches the passages.
+func readDenseCache(dir string) (*runner.DenseCache, error) {
+	raw, err := readInput(filepath.Join(dir, "manifest.json"))
+	if err != nil {
+		return nil, err
+	}
+	var manifest struct {
+		Schema  int `json:"schema"`
+		Encoder struct {
+			Device    string `json:"device"`
+			Threads   int    `json:"torch_num_threads"`
+			BatchSize int    `json:"batch_size"`
+		} `json:"encoder"`
+	}
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		return nil, fmt.Errorf("dense cache manifest: %w", err)
+	}
+	enc := manifest.Encoder
+	if manifest.Schema != 2 || strings.TrimSpace(enc.Device) == "" || enc.Threads <= 0 || enc.BatchSize <= 0 {
+		return nil, errors.New("invalid dense cache schema or encoder execution settings")
+	}
+	return &runner.DenseCache{Dir: dir, ManifestSHA256: digestOf(raw), Device: enc.Device,
+		Threads: enc.Threads, BatchSize: enc.BatchSize}, nil
 }
 
 func fileSHA256(path string) (string, error) {
@@ -36,11 +63,11 @@ func fileSHA256(path string) (string, error) {
 }
 
 // Record the bytes supplied to B, including local changes to tokenizer files.
-func identifyBM25(ctx context.Context, repo, candidates, modelDir string) (bm25Identity, error) {
-	var id bm25Identity
+func identifyRetrieval(ctx context.Context, repo, candidates, modelDir string) (retrievalIdentity, error) {
+	var id retrievalIdentity
 	var err error
 	if id.CandidatesSHA256, err = fileSHA256(candidates); err != nil {
-		return id, fmt.Errorf("identify BM25 candidates: %w", err)
+		return id, fmt.Errorf("identify candidates: %w", err)
 	}
 	if info, err := os.Stat(modelDir); err != nil {
 		return id, err

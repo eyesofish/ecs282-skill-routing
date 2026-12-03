@@ -6,12 +6,15 @@ proposal for the research questions.
 
 | Person | Owns |
 |---|---|
-| **A** (this branch, `sijia/dataset`) | Dataset, conversation histories, gold labels, evaluation metrics, analysis |
+| **A** (`sijia/dataset`) | Dataset, conversation histories, gold labels, evaluation metrics, analysis |
 | **B** | BM25, multilingual E5, and hybrid (RRF) retrieval |
 | **C** | Query Only / Fixed Window / Query Rewriting strategies, DeepSeek query rewriter, experiment runner |
 
-This README explains what Person A provides, where it is, and exactly how
-Persons B and C use it.
+This README describes the shared A/B/C project. Person A owns data and scoring,
+Person B owns retrieval, and Person C owns input strategies and the Go runner.
+
+The [Stage 1 runner review](docs/STAGE1_REVIEW.md) traces a Query Only BM25
+case from input validation to scoring and documents which failures stop a batch.
 
 The [15-case Query Only BM25 quickstart](specs/003-dev15-bm25-baseline/quickstart.md)
 shows how to run C, compare its 300 ranked positions with B's Python output,
@@ -25,6 +28,14 @@ The [105-case BM25 development comparison](specs/005-fixed-window-bm25/quickstar
 runs Query Only, a 256-token Fixed Window, and Query Rewriting on the same
 provisional cases. A teammate can replay the saved DeepSeek responses offline
 and compare the three ordered rankings and strict scores case by case.
+
+The [nine-run development comparison](specs/006-dev105-retrieval/quickstart.md)
+runs those same inputs through BM25, multilingual E5 and RRF. It scores each
+run with A's evaluator and checks every ranking against B's Python interface.
+
+The [cohort runner](specs/007-cohort-runner/quickstart.md) takes an explicit
+case file, shares one rewrite per case across all three retrievers, and produces
+nine prediction files for A. Run the main and diagnostic cohorts separately.
 
 ---
 
@@ -41,11 +52,12 @@ and compare the three ordered rankings and strict scores case by case.
 | Evaluator (Hit@1, Hit@5, MRR@20, NDCG@10) | `src/evaluation/` | ✅ Ready |
 | Analysis (paired comparisons across conditions and strategies) | `src/analysis/analyze_runs.py` | ✅ Ready (tested on synthetic runs; waits for real runs) |
 | **Provisional** 105 dev cases with histories (15 tasks × 7 conditions) | `data/stage2/provisional/dev15_v3.3_cases.jsonl` | ⚠️ Ready for development only (see §4 and its README) |
-| **420 test cases with histories** (60 tasks × 7 conditions) | will be `data/stage2/test_cases.jsonl` | 🔄 In progress (final generator not chosen yet; see §6) |
-| 20 history-dependent diagnostic requests (rewritten requests only) | `data/stage2/history_dependent_requests.jsonl` | ✅ Requests written, verified, and reviewed (10 accepted, 10 revised); histories not generated yet |
+| **420 test cases with histories** (60 tasks × 7 conditions) | `data/stage2/test_cases.jsonl` (+ `test_cases_manifest.json`) | ✅ Ready (frozen config v3.5; 64 histories are quality fallback; see `docs/formal_test_cases.md`) |
+| 20 history-dependent diagnostic requests (rewritten requests only) | `data/stage2/history_dependent_requests.jsonl` | ✅ Requests written, verified, and reviewed (10 accepted, 10 revised) |
+| **80 history-dependent diagnostic cases** (20 tasks × 4 conditions) | `data/stage2/test_dependent_cases.jsonl` (+ `test_dependent_cases_manifest.json`) | ✅ Ready (frozen config v3.5; 54 histories are quality fallback; report separately; see `docs/formal_test_cases.md`) |
 
-The 420-case file will have **exactly the same format** as the no-history
-files. Code written against the no-history files will work unchanged.
+The 420-case file has **exactly the same format** as the no-history
+files. Code written against the no-history files works unchanged.
 
 ---
 
@@ -53,7 +65,7 @@ files. Code written against the no-history files will work unchanged.
 
 ```bash
 git fetch origin
-git checkout sijia/dataset
+git checkout main
 python -m pip install -r requirements-dev.txt
 ```
 
@@ -127,7 +139,8 @@ tokenizer) is applied to the query text that Person C sends you.
 | `data/stage2/dev_no_history_cases.jsonl` | 15 | Prompt development for the rewriter (dev tasks only) |
 | `data/stage2/provisional/dev15_v3.3_cases.jsonl` | 105 | **Provisional.** Build and debug Fixed Window and Query Rewriting on all 7 conditions now. Never report results on it |
 | `data/stage2/test_no_history_cases.jsonl` | 60 | No History condition of the final experiment |
-| `data/stage2/test_cases.jsonl` *(coming)* | 420 | Final experiment: No History + Related/Unrelated × 500/2,000/4,000 tokens |
+| `data/stage2/test_cases.jsonl` | 420 | Final experiment: No History + Related/Unrelated × 500/2,000/4,000 tokens |
+| `data/stage2/test_dependent_cases.jsonl` | 80 | History-dependent diagnostic (reported separately): dependent request with No History + Related × 500/2,000/4,000 tokens |
 
 Never tune prompts or settings on test cases.
 
@@ -298,3 +311,35 @@ python scripts/integration/check_person_a_handoff.py
 
 This runs every Person A verification, all unit tests, and an evaluator smoke
 run. It needs the locally built skill library from §2.
+
+## 10. Person B retrieval
+
+The `skill_retrieval` Python package provides `bm25`, `e5` and `rrf` over the
+full 79,141-skill library. All three use the E5 tokenizer's 256-token query
+budget, including `query: ` and special tokens. Index text is `name` plus
+`description`; original skill IDs are preserved. RRF uses positive BM25
+matches only, and keeps E5 zero/negative cosine candidates eligible by rank.
+
+| Need | Document |
+|---|---|
+| Directory ownership and reading order | [Project guide](docs/PROJECT_GUIDE.md) |
+| Install, prepare resources, build/reuse cache, retrieve and benchmark | [Retrieval usage](docs/retrieval-usage.md) |
+| Python entry and current A/C integration status | [B handoff](docs/B_HANDOFF.md) |
+| Fields, token budgets, sorting and cache identity | [Retrieval contract](docs/skill-retrieval.md) |
+| Original full-pool dev Query Only metrics and latency | [Full results](docs/person-b-full-results.md) |
+| RRF zero-score fix and Elasticsearch controlled comparison | [Issue #6](docs/issue6-rrf-comparison.md), [issue #7](docs/issue7-elasticsearch-comparison.md) |
+| Independent B review of C's PR #13 and #14 | [Review record](docs/reviews/person-b-pr13-pr14-review.md) |
+| Go E5/RRF, PR #16/#19 and startup diagnostics fix | [Dense/cohort review](docs/reviews/person-b-pr16-pr19-review.md) |
+
+The complete 79,141 × 768 E5 cache was built, checked and reused in a fresh
+process. Models, dependencies, candidate data and vector caches must be
+prepared locally; they are not included in Git. Historical 15-dev metrics
+are **Query Only development results**, not formal history/test experiments.
+The 105-case C review uses provisional histories and is also development-only.
+
+With local assets already prepared:
+
+```sh
+.venv/bin/python -B -m scripts.project_python -m examples.person_b_search \
+  --method rrf --query 'Calculate mass from a mesh and material density'
+```

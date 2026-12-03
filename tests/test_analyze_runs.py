@@ -24,17 +24,17 @@ def metrics(value: float) -> dict[str, float]:
     return {"Hit@1": value, "Hit@5": value, "MRR@20": value, "NDCG@10": value}
 
 
-def make_cases() -> dict[str, dict]:
+def make_cases(conditions=CONDITIONS) -> dict[str, dict]:
     return {
         f"{task}__{condition}__v1": {"task_id": task, "condition_id": condition}
         for task in TASKS
-        for condition in CONDITIONS
+        for condition in conditions
     }
 
 
-def make_run(strategy: str, method: str, score) -> dict:
+def make_run(strategy: str, method: str, score, conditions=CONDITIONS) -> dict:
     """score(task, condition) -> metric value for every metric."""
-    cases = make_cases()
+    cases = make_cases(conditions)
     return {
         "run_id": f"{strategy}-{method}",
         "strategy": strategy,
@@ -133,6 +133,53 @@ class AnalysisTest(unittest.TestCase):
     def test_duplicate_configuration_rejected(self) -> None:
         with self.assertRaises(AnalysisInputError):
             analyze([self.runs[0], self.runs[0]], make_cases(), LABELS, samples=10, seed=1)
+
+
+DEPENDENT_CONDITIONS = (
+    "dependent-no-history",
+    "dependent-related-500",
+    "dependent-related-2000",
+    "dependent-related-4000",
+)
+
+
+class DependentCaseFileTest(unittest.TestCase):
+    """Issue #18: the dependent case file's baseline is dependent-no-history."""
+
+    def setUp(self) -> None:
+        # Without history the dependent request lacks the needed details.
+        gain = {"dependent-no-history": 0.0, "dependent-related-500": 0.5,
+                "dependent-related-2000": 0.25, "dependent-related-4000": 0.0}
+        self.runs = [make_run("query_rewriting", "bm25", lambda t, c: 0.25 + gain[c],
+                              DEPENDENT_CONDITIONS)]
+        self.analysis = analyze(self.runs, make_cases(DEPENDENT_CONDITIONS), LABELS,
+                                samples=100, seed=1)
+
+    def test_history_conditions_are_paired_with_dependent_no_history(self) -> None:
+        rows = [e for e in self.analysis["versus_no_history"] if e["label_type"] == "all"]
+        found = {e["condition_id"]: e for e in rows}
+        self.assertEqual(
+            set(found),
+            {"dependent-related-500", "dependent-related-2000", "dependent-related-4000",
+             ALL_HISTORY},
+        )
+        self.assertEqual({e["baseline_condition_id"] for e in rows}, {"dependent-no-history"})
+        self.assertAlmostEqual(
+            found["dependent-related-500"]["metrics"]["MRR@20"]["mean_difference"], 0.5
+        )
+        # all-history averages the three histories and excludes the baseline.
+        self.assertAlmostEqual(found[ALL_HISTORY]["metrics"]["MRR@20"]["mean_difference"], 0.25)
+        self.assertEqual(self.analysis["related_versus_unrelated"], [])
+
+    def test_baseline_is_listed_first(self) -> None:
+        order = [r["condition_id"] for r in self.analysis["summary"] if r["label_type"] == "all"]
+        self.assertEqual(order[0], "dependent-no-history")
+
+    def test_mixed_case_file_is_rejected(self) -> None:
+        conditions = CONDITIONS + DEPENDENT_CONDITIONS
+        run = make_run("query_only", "bm25", lambda t, c: 1.0, conditions)
+        with self.assertRaises(AnalysisInputError):
+            analyze([run], make_cases(conditions), LABELS, samples=10, seed=1)
 
 
 class ReportLoadingTest(unittest.TestCase):

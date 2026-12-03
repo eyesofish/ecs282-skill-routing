@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/eyesofish/ecs282-skill-routing/contracts"
@@ -110,6 +112,9 @@ func parseCase(line []byte) (Case, error) {
 		}
 		return Case{}, errors.New("expected exactly one JSON object")
 	}
+	if err := checkSurrogatePairs(line); err != nil {
+		return Case{}, err
+	}
 	decoder = json.NewDecoder(bytes.NewReader(line))
 	decoder.UseNumber()
 	var value any
@@ -138,6 +143,37 @@ func parseCase(line []byte) (Case, error) {
 	// Scanner reuses its buffer: every returned case must own its bytes.
 	c.raw = bytes.Clone(line)
 	return c, nil
+}
+
+// The token pass has already validated JSON syntax, so each Unicode escape has
+// four hex digits. encoding/json silently replaces an unpaired surrogate with
+// U+FFFD, which would change a case ID or query at the retrieval boundary.
+func checkSurrogatePairs(line []byte) error {
+	for i := 0; i < len(line); {
+		offset := bytes.IndexByte(line[i:], '\\')
+		if offset < 0 {
+			break
+		}
+		start := i + offset
+		i = start + 2
+		if line[start+1] != 'u' {
+			continue
+		}
+		first, _ := strconv.ParseUint(string(line[i:i+4]), 16, 16)
+		i += 4
+		if !utf16.IsSurrogate(rune(first)) {
+			continue
+		}
+		if bytes.HasPrefix(line[i:], []byte("\\u")) {
+			second, _ := strconv.ParseUint(string(line[i+2:i+6]), 16, 16)
+			if utf16.DecodeRune(rune(first), rune(second)) != utf8.RuneError {
+				i += 6
+				continue
+			}
+		}
+		return fmt.Errorf("unpaired UTF-16 surrogate at byte %d", start+1)
+	}
+	return nil
 }
 
 // checkJSONKeys consumes one complete JSON value, rejecting duplicate object

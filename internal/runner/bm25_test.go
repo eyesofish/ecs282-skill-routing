@@ -15,6 +15,32 @@ import (
 	"time"
 )
 
+func TestRRFTopKUsesFiniteFusionUnion(t *testing.T) {
+	text, truncated, latency := "text", false, 0.5
+	for _, tc := range []struct {
+		method               string
+		topK, pool, returned int
+		valid                bool
+	}{
+		{"rrf", 20, 1000, 20, true}, {"rrf", 20, 1000, 19, false},
+		{"rrf", 150, 1000, 100, true}, {"rrf", 150, 1000, 150, true}, {"rrf", 150, 1000, 99, false},
+		{"rrf", 250, 1000, 161, true}, {"rrf", 250, 1000, 200, true}, {"rrf", 250, 1000, 201, false},
+		{"rrf", 250, 75, 75, true}, {"rrf", 250, 75, 74, false},
+		{"e5", 250, 1000, 200, false}, {"bm25", 250, 1000, 200, false},
+	} {
+		ids := make([]string, tc.returned)
+		for i := range ids {
+			ids[i] = fmt.Sprint(i)
+		}
+		response := bm25Response{ID: "1", Status: "ok", IDs: ids, Pool: tc.pool,
+			Effective: &text, Before: 8, After: 8, Truncated: &truncated, Latency: &latency}
+		err := response.validate(bm25Request{ID: "1", Method: tc.method, TopK: tc.topK}, 0)
+		if (err == nil) != tc.valid {
+			t.Errorf("%+v: %v", tc, err)
+		}
+	}
+}
+
 // Use the test binary as the peer to exercise real pipes and process cleanup
 // on both Windows and Unix without downloading a tokenizer for every test.
 func TestBM25WorkerHelper(t *testing.T) {
@@ -129,10 +155,32 @@ func TestBM25RejectsBrokenPeer(t *testing.T) {
 			if err == nil || b.LastQueryAudit() != nil {
 				t.Fatalf("accepted response to %q", query)
 			}
+			if closeErr := b.Close(); closeErr == nil {
+				t.Fatal("Close reported a clean session after a broken response")
+			}
 			if _, err = b.Retrieve(context.Background(), "later", 2); err == nil {
 				t.Fatal("reused broken protocol")
 			}
 		})
+	}
+}
+
+func TestRunStopsAtCaseThatLostBM25Worker(t *testing.T) {
+	ctx := context.Background()
+	b, err := testBM25Worker(ctx, "serve", 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	second := loadTestCase(t, strings.Replace(caseLine(exampleCase(t, "two")), "request two", "crash", 1))
+	cases := []Case{exampleCase(t, "one"), second, exampleCase(t, "three")}
+	rows, err := Run(ctx, cases, Config{RunID: "run", TopK: 2}, b)
+	var exited *exec.ExitError
+	if !errors.As(err, &exited) || exited.ExitCode() != 42 || !strings.Contains(err.Error(), `case "two"`) {
+		t.Fatalf("lost case or process exit cause: %v", err)
+	}
+	if b.sequence != 2 || len(rows) != 1 || rows[0].CaseID != "one" || rows[0].Status != "ok" {
+		t.Fatalf("requests=%d rows=%+v", b.sequence, rows)
 	}
 }
 
@@ -175,6 +223,11 @@ func TestBM25StartupAndRequestDeadlines(t *testing.T) {
 	_, err = b.Retrieve(ctx, "hang", 2)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("timed-out request: %v", err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := b.Close(); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("Close lost the request timeout: %v", err)
+		}
 	}
 	if _, err = b.Retrieve(context.Background(), "later", 2); err == nil || !strings.Contains(err.Error(), "closed") {
 		t.Fatalf("reused timed-out worker: %v", err)

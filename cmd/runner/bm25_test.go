@@ -186,3 +186,38 @@ func TestBM25CLIWorkerExitFailureDoesNotExposeScoreableRows(t *testing.T) {
 		}
 	}
 }
+
+func TestBM25CLISessionFailureAfterSuccessAbortsRun(t *testing.T) {
+	for _, tc := range []struct{ name, fault string }{
+		{"exit", "os._exit(42)"},
+		{"timeout", "time.sleep(60)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input, output, args := bm25FixtureArgs(t)
+			api := filepath.Join(filepath.Dir(input), "B checkout", "skill_retrieval", "api.py")
+			inject := `
+import os, sys, time
+
+class SkillSearch(SkillSearch):
+    def request(self, row):
+        if row["request_id"] == "2":
+            print("fault on request 2", file=sys.stderr, flush=True)
+            ` + tc.fault + `
+        return super().request(row)
+`
+			writeTestFile(t, api, append(readTestFile(t, api), []byte(inject)...))
+			args = append(args, "--retrieval-timeout", "3s")
+			var out, errs bytes.Buffer
+			code := runCLI(context.Background(), args, &out, &errs)
+			if code != 1 || out.Len() != 0 || !strings.Contains(errs.String(), "fault on request 2") ||
+				!strings.Contains(errs.String(), `Run aborted: case "2"`) {
+				t.Fatalf("code=%d stdout=%s stderr=%s", code, &out, &errs)
+			}
+			for _, name := range []string{"predictions.jsonl", "query-audit.jsonl", "run_config.json"} {
+				if _, err := os.Stat(filepath.Join(output, name)); !errors.Is(err, os.ErrNotExist) {
+					t.Errorf("broken worker session left %s available: %v", name, err)
+				}
+			}
+		})
+	}
+}

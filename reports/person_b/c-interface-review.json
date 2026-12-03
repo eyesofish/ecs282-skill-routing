@@ -1,0 +1,221 @@
+{
+  "review_date_pacific": "2026-11-22",
+  "scope": "B interface, BM25 window and saved-query replay; development only",
+  "findings": [],
+  "github_review_published": false,
+  "commits": {
+    "pr13": "a34eb9b0a56b35fcd9f67cfde58b043277f56632",
+    "pr13_base": "111fa36d8cfea811691c609e56f5e74df41364b7",
+    "pr14": "5b5b6541e611001403f4fcaeccd522c47c6f7a15",
+    "retrieval": "e37ffff7a6b27c256b023fd8f1659e0f7fb5248e",
+    "evaluator": "e377ecedfa4442e8cb519034ae6ad0162ddf058e"
+  },
+  "candidate_count": 79141,
+  "candidate_sha256": "c687c3af83bd44c6923c7deb3cee9c0d6534181cd5fee39b4059364bee655357",
+  "candidate_bytes": 657142278,
+  "tokenizer_revision": "d128750597153bb5987e10b1c3493a34e5a4502a",
+  "tests": {
+    "b_python39": {
+      "passed": 47,
+      "skipped": 0,
+      "actual_e5": 7
+    },
+    "pr13_python311": {
+      "passed": 142,
+      "skipped": 0
+    },
+    "pr14_python311": {
+      "passed": 159,
+      "skipped": 0
+    },
+    "combined_python311": {
+      "discovered": 189,
+      "passed": 182,
+      "skipped_real_e5": 7
+    },
+    "pr13_go_test": "passed",
+    "pr14_go_test": "passed",
+    "pr13_go_vet": "passed",
+    "pr14_go_vet": "passed",
+    "pr14_gofmt": "clean"
+  },
+  "integration": {
+    "pr13-query-only": {
+      "parity": {
+        "status": "passed",
+        "expected_cases": 15,
+        "compared_cases": 15,
+        "compared_positions": 300,
+        "mismatch_count": 0,
+        "differences": []
+      },
+      "scoring": {
+        "status": "passed",
+        "evidence": [
+          "evaluation.json"
+        ]
+      }
+    },
+    "pr14-query_only": {
+      "validation": {
+        "status": "passed",
+        "cases": 105,
+        "top_k": 20
+      },
+      "scoring": {
+        "status": "passed",
+        "evidence": [
+          "evaluation.json"
+        ]
+      }
+    },
+    "pr14-fixed_window": {
+      "validation": {
+        "status": "passed",
+        "cases": 105,
+        "top_k": 20
+      },
+      "scoring": {
+        "status": "passed",
+        "evidence": [
+          "evaluation.json"
+        ]
+      }
+    },
+    "pr14-query_rewriting": {
+      "validation": {
+        "status": "passed",
+        "cases": 105,
+        "top_k": 20
+      },
+      "scoring": {
+        "status": "passed",
+        "evidence": [
+          "evaluation.json"
+        ]
+      },
+      "parity": {
+        "status": "passed",
+        "expected_cases": 105,
+        "compared_cases": 105,
+        "compared_positions": 2100,
+        "mismatch_count": 0,
+        "differences": []
+      }
+    }
+  },
+  "strict_scoring": {
+    "pr13_query_only": {
+      "complete": true,
+      "counts": {
+        "expected": 15,
+        "predictions_received": 15,
+        "success": 15,
+        "error": 0,
+        "missing": 0,
+        "invalid": 0,
+        "unexpected": 0
+      },
+      "validation_errors": []
+    },
+    "pr14_query_only": {
+      "complete": true,
+      "counts": {
+        "expected": 105,
+        "predictions_received": 105,
+        "success": 105,
+        "error": 0,
+        "missing": 0,
+        "invalid": 0,
+        "unexpected": 0
+      },
+      "validation_errors": []
+    },
+    "pr14_fixed_window": {
+      "complete": true,
+      "counts": {
+        "expected": 105,
+        "predictions_received": 105,
+        "success": 105,
+        "error": 0,
+        "missing": 0,
+        "invalid": 0,
+        "unexpected": 0
+      },
+      "validation_errors": []
+    },
+    "pr14_saved_rewrites": {
+      "complete": true,
+      "counts": {
+        "expected": 105,
+        "predictions_received": 105,
+        "success": 105,
+        "error": 0,
+        "missing": 0,
+        "invalid": 0,
+        "unexpected": 0
+      },
+      "validation_errors": []
+    }
+  },
+  "query_policy": {
+    "real_tokenizer_boundary_checks": 28,
+    "exact_current_token_counts": [
+      255,
+      256,
+      257
+    ],
+    "matching_full_pool_audits": 315
+  },
+  "window": {
+    "paired_cases": 105,
+    "no_history_matching_queries_and_top20": 15,
+    "fixed_window_history_clipped": 90,
+    "current_requests_over_budget": 49
+  },
+  "full_cache_reuse": {
+    "status": "passed",
+    "rows": 79141,
+    "dimensions": 768,
+    "finite": true,
+    "normalized": true,
+    "skill_encoding_calls": 0,
+    "model_index_cache_load_s": 9.988413249999999,
+    "methods": {
+      "bm25": {
+        "valid_unique_top20": true,
+        "pool_size": 79141
+      },
+      "e5": {
+        "valid_unique_top20": true,
+        "pool_size": 79141
+      },
+      "rrf": {
+        "valid_unique_top20": true,
+        "pool_size": 79141
+      }
+    }
+  },
+  "new_paid_api_calls": 0,
+  "environment": {
+    "os": "macOS 26.5.1",
+    "architecture": "arm64",
+    "go": "1.22.12",
+    "go_flags": "-ldflags=-linkmode=external",
+    "worker_python": "3.9.6",
+    "coordinator_python": "3.11.18",
+    "numpy": "2.0.2",
+    "jsonschema": "4.25.1",
+    "runtime_locations": [
+      ".venv/",
+      ".cache/tools/",
+      ".models/"
+    ]
+  },
+  "limitations": [
+    "C standard single-environment CLI was verified through equivalent split-Python production steps, not executed verbatim.",
+    "DeepSeek HTTP tests use a local test server; frozen real queries are replayed without contacting the provider.",
+    "No Go E5/RRF verification; PR #16 is outside this review.",
+    "Provisional histories are not formal experiment results; A issue #11 remains required."
+  ]
+}

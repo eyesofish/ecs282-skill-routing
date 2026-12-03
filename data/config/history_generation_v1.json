@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "config_id": "history-generation-v3.3",
+  "config_id": "history-generation-v3.5",
   "scope": "60 test tasks from data/splits/dev_test_split.json; prompts and parameters are tuned only on the 15 dev tasks",
   "proposal_requirements": {
     "history_types": [
@@ -63,6 +63,27 @@
       "user",
       "assistant"
     ],
-    "reuse_policy": "Generate once, validate, save, and reuse the same fixed histories for every retrieval strategy and method."
+    "reuse_policy": "Generate once, validate, save, and reuse the same fixed histories for every retrieval strategy and method.",
+    "dependent_histories": {
+      "requests": "data/stage2/history_dependent_requests.jsonl",
+      "history_types": [
+        "related"
+      ],
+      "status": "confirmed with Person C in issue #11 (2026-11-23): No History + Related 500/2,000/4,000 = 80 cases",
+      "placement": "removed details are spread over the earliest user turns, at most 3 details and 30 words per turn, matched ignoring case, quotes, and backticks"
+    }
+  },
+  "freeze": {
+    "status": "frozen",
+    "frozen_on": "2026-11-24",
+    "decided_by": "Person A (issue #11)",
+    "basis": "dev15 run with this config: 89/90 histories, all lengths within +/-5%, meta-talk, prompt echo, lists, acknowledgement openings, and assistant-like user turns all 0 (docs/reviews/dev15_v35_review_2026-11-24.md)",
+    "generator_comparison": "not run; Qwen2.5-3B-Instruct is kept because v3.5 meets the dev quality targets and the schedule does not allow another dev cycle",
+    "dependent_dev_practice_run": "not run; required-fact placement and matching are covered by unit tests and synthetic end-to-end runs, and the formal verifier rejects any dependent history that misses a required fact",
+    "known_issue": "the user-doubt rule can reject correct restatements that contrast two formats ('instead of'); such histories are retried with --retry-errors and, if they still fail, reported to the team instead of changing the config",
+    "rule": "no changes to config, prompts, skeleton, quality rules, or fact cards after this point; any change needs a new config_id and a full regeneration",
+    "quality_fallback": "added 2026-11-25 by Person A after formal session 1 (153/180 main histories passed; 27 failed every retry round), because Persons B and C need complete case files now: a history that still fails after the normal retry rounds is regenerated keeping the least-bad draft of each failing turn, unless the problem is a hard one (missing required fact, answer-management words, non-English text, speaker label, cut-off sentence); length, leakage, and required facts are still enforced; such histories are flagged quality_fallback in the metadata (with their quality_issues) so analyses can exclude them; normal generation and every earlier success are unchanged, so config_id stays",
+    "dependent_fact_insertion": "added 2026-11-26 by Person A after formal session 2 (dependent set: 9/60 histories; the 3B model rarely writes long removed details word for word): in the quality fallback, a user draft whose only hard problem is a missing required fact gets the missing facts appended verbatim as 'For reference: ...' within the turn's token cap; listed per history in inserted_required_facts and flagged quality_fallback; required facts stay a hard rule; run as formal session 3 (dependent only, fallback round only)",
+    "required_fact_packing": "added 2026-11-27 by Person A after formal session 3 (dependent set: 59/60; syzkaller-ppdev-syzlang at 500 tokens has 11 required details in 4 groups and ran out of length): in the quality fallback only, when the remaining budget affords fewer exchanges (user target + assistant target) than remaining fact groups, the remaining facts are repacked in order into as few user turns as fit (user max - 2 x user min fact tokens per turn), and assistant turns leave room for the remaining groups; normal rounds and finished histories unchanged; run by repeating formal session 3 with the session 3 checkpoints"
   }
 }

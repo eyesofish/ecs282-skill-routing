@@ -29,6 +29,7 @@ const rewriteInstruction = "Write one concise, self-contained English search que
 
 // RewriteAudit records the API call even when the response cannot be used for retrieval.
 type RewriteAudit struct {
+	SourceRunID       string        `json:"source_run_id,omitempty"`
 	Query             string        `json:"query"`
 	Provider          string        `json:"provider"`
 	RequestedModel    string        `json:"requested_model"`
@@ -51,6 +52,16 @@ type RewriteUsage struct {
 	TotalTokens      *int `json:"total_tokens"`
 	CacheHitTokens   *int `json:"prompt_cache_hit_tokens,omitempty"`
 	CacheMissTokens  *int `json:"prompt_cache_miss_tokens,omitempty"`
+}
+
+// ValidOriginal reports whether this audit came from a successful live request
+// using C's pinned prompt and decoding policy.
+func (a *RewriteAudit) ValidOriginal(model string) bool {
+	return a != nil && a.SourceRunID == "" && strings.TrimSpace(a.Query) != "" &&
+		a.Provider == DeepSeekProvider && a.RequestedModel == model && strings.TrimSpace(a.ReturnedModel) != "" &&
+		a.PromptVersion == RewritePromptVersion && a.Thinking == RewriteThinking &&
+		a.Temperature == RewriteTemperature && a.MaxTokens == RewriteMaxTokens &&
+		!a.RequestedAt.IsZero() && a.HTTPStatus == http.StatusOK && a.LatencyMS >= 0 && a.Usage.valid()
 }
 
 func (u *RewriteUsage) valid() bool {

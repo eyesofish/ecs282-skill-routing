@@ -21,6 +21,8 @@ INCLUDE = (
     "data/config/*.json",
     "data/stage2/*.jsonl",
     "data/stage2/*.json",
+    # v3.3 style numbers, compared with each new run in the dev15 notebook.
+    "data/stage2/provisional/dev15_v3.3_style_report.json",
     "prompts/history/v3/*",
     "scripts/__init__.py",
     "scripts/data/*.py",

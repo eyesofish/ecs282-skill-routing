@@ -1,0 +1,294 @@
+{
+  "identity": {
+    "baseline_commit": "ab3cc1941dbd99dd80769b7ef60fbcd7ac09884a",
+    "a_commit": "5b8d18727e4a0f7bd909c9c8f086f26305a8467b",
+    "candidate_sha256": "c687c3af83bd44c6923c7deb3cee9c0d6534181cd5fee39b4059364bee655357",
+    "pool_size": 79141,
+    "cases_sha256": "9c1c5a48af6f8eeb4aac80a93dd0fba3cd120cd37e24b1c96f188a95b9b45743",
+    "encoder": {
+      "model": "intfloat/multilingual-e5-base",
+      "revision": "d128750597153bb5987e10b1c3493a34e5a4502a",
+      "model_files": "6de9a230f5007ad1e24813bc05f675ac24ee835121c67ab43ac3a82d08882a5e",
+      "pooling": "attention-masked-mean",
+      "normalize": true,
+      "dtype": "float32-le",
+      "passage_budget": 512,
+      "query_budget": 256,
+      "prefixes": [
+        "query: ",
+        "passage: "
+      ],
+      "truncation_side": "right",
+      "batch_size": 32,
+      "device": "cpu",
+      "torch": "2.8.0",
+      "transformers": "4.57.6",
+      "text_spec": {
+        "fields": [
+          "name",
+          "description"
+        ],
+        "separator": "\n",
+        "body_indexed": false,
+        "bm25_document_truncation": null,
+        "e5_document_tokens": 512
+      },
+      "torch_num_threads": 6
+    },
+    "vector_sha256": "ca7017821cb57b0ee76486a05912083b38afa91b3c88d5e58fc60cbb18e262a4",
+    "rrf_k": 60,
+    "retrieval_depth": 100,
+    "metric_depths": [
+      1,
+      5,
+      20,
+      10
+    ]
+  },
+  "frozen_controls_sha256": "1951255b49a14a384dd4cf8c52de2463f74350f601e5e2888d715e0f06ef548e",
+  "e5_rankings_sha256": "14660938ab3db9cd06be6100241e7a670e590764720ae770a599b04c0ad70e68",
+  "baseline_all_four_metrics_reproduced": true,
+  "results": {
+    "before": {
+      "complete": true,
+      "counts": {
+        "expected": 15,
+        "predictions_received": 15,
+        "success": 15,
+        "error": 0,
+        "missing": 0,
+        "invalid": 0,
+        "unexpected": 0
+      },
+      "aggregate": {
+        "Hit@1": 0.4666666666666667,
+        "Hit@5": 0.6,
+        "MRR@20": 0.5123809523809524,
+        "NDCG@10": 0.36173353673129033
+      }
+    },
+    "after": {
+      "complete": true,
+      "counts": {
+        "expected": 15,
+        "predictions_received": 15,
+        "success": 15,
+        "error": 0,
+        "missing": 0,
+        "invalid": 0,
+        "unexpected": 0
+      },
+      "aggregate": {
+        "Hit@1": 0.4666666666666667,
+        "Hit@5": 0.6,
+        "MRR@20": 0.5123809523809524,
+        "NDCG@10": 0.36173353673129033
+      }
+    },
+    "bm25-control": {
+      "complete": true,
+      "counts": {
+        "expected": 15,
+        "predictions_received": 15,
+        "success": 15,
+        "error": 0,
+        "missing": 0,
+        "invalid": 0,
+        "unexpected": 0
+      },
+      "aggregate": {
+        "Hit@1": 0.4,
+        "Hit@5": 0.5333333333333333,
+        "MRR@20": 0.48383838383838385,
+        "NDCG@10": 0.3305210857754347
+      }
+    },
+    "e5-control": {
+      "complete": true,
+      "counts": {
+        "expected": 15,
+        "predictions_received": 15,
+        "success": 15,
+        "error": 0,
+        "missing": 0,
+        "invalid": 0,
+        "unexpected": 0
+      },
+      "aggregate": {
+        "Hit@1": 0.26666666666666666,
+        "Hit@5": 0.4,
+        "MRR@20": 0.31111111111111106,
+        "NDCG@10": 0.19524413850470068
+      }
+    }
+  },
+  "changed_case_count": 0,
+  "changed_top20_case_count": 0,
+  "per_case": [
+    {
+      "case_id": "3d-scan-calc__no-history__v1",
+      "lexical_positive_in_top100": 100,
+      "changed_full_ranking_or_scores": false,
+      "changed_top20_ids": false,
+      "first_core_rank_before": 1,
+      "first_core_rank_after": 1,
+      "rank_change": 0,
+      "before_depth": 199,
+      "after_depth": 199
+    },
+    {
+      "case_id": "adaptive-cruise-control__no-history__v1",
+      "lexical_positive_in_top100": 100,
+      "changed_full_ranking_or_scores": false,
+      "changed_top20_ids": false,
+      "first_core_rank_before": 1,
+      "first_core_rank_after": 1,
+      "rank_change": 0,
+      "before_depth": 199,
+      "after_depth": 199
+    },
+    {
+      "case_id": "citation-check__no-history__v1",
+      "lexical_positive_in_top100": 100,
+      "changed_full_ranking_or_scores": false,
+      "changed_top20_ids": false,
+      "first_core_rank_before": 22,
+      "first_core_rank_after": 22,
+      "rank_change": 0,
+      "before_depth": 200,
+      "after_depth": 200
+    },
+    {
+      "case_id": "crystallographic-wyckoff-position-analysis__no-history__v1",
+      "lexical_positive_in_top100": 100,
+      "changed_full_ranking_or_scores": false,
+      "changed_top20_ids": false,
+      "first_core_rank_before": 7,
+      "first_core_rank_after": 7,
+      "rank_change": 0,
+      "before_depth": 193,
+      "after_depth": 193
+    },
+    {
+      "case_id": "earthquake-phase-association__no-history__v1",
+      "lexical_positive_in_top100": 100,
+      "changed_full_ranking_or_scores": false,
+      "changed_top20_ids": false,
+      "first_core_rank_before": 1,
+      "first_core_rank_after": 1,
+      "rank_change": 0,
+      "before_depth": 196,
+      "after_depth": 196
+    },
+    {
+      "case_id": "exoplanet-detection-period__no-history__v1",
+      "lexical_positive_in_top100": 100,
+      "changed_full_ranking_or_scores": false,
+      "changed_top20_ids": false,
+      "first_core_rank_before": 24,
+      "first_core_rank_after": 24,
+      "rank_change": 0,
+      "before_depth": 200,
+      "after_depth": 200
+    },
+    {
+      "case_id": "fix-visual-stability__no-history__v1",
+      "lexical_positive_in_top100": 100,
+      "changed_full_ranking_or_scores": false,
+      "changed_top20_ids": false,
+      "first_core_rank_before": 76,
+      "first_core_rank_after": 76,
+      "rank_change": 0,
+      "before_depth": 189,
+      "after_depth": 189
+    },
+    {
+      "case_id": "jax-computing-basics__no-history__v1",
+      "lexical_positive_in_top100": 100,
+      "changed_full_ranking_or_scores": false,
+      "changed_top20_ids": false,
+      "first_core_rank_before": 72,
+      "first_core_rank_after": 72,
+      "rank_change": 0,
+      "before_depth": 199,
+      "after_depth": 199
+    },
+    {
+      "case_id": "manufacturing-fjsp-optimization__no-history__v1",
+      "lexical_positive_in_top100": 100,
+      "changed_full_ranking_or_scores": false,
+      "changed_top20_ids": false,
+      "first_core_rank_before": 1,
+      "first_core_rank_after": 1,
+      "rank_change": 0,
+      "before_depth": 198,
+      "after_depth": 198
+    },
+    {
+      "case_id": "paper-anonymizer__no-history__v1",
+      "lexical_positive_in_top100": 100,
+      "changed_full_ranking_or_scores": false,
+      "changed_top20_ids": false,
+      "first_core_rank_before": 1,
+      "first_core_rank_after": 1,
+      "rank_change": 0,
+      "before_depth": 192,
+      "after_depth": 192
+    },
+    {
+      "case_id": "react-performance-debugging__no-history__v1",
+      "lexical_positive_in_top100": 100,
+      "changed_full_ranking_or_scores": false,
+      "changed_top20_ids": false,
+      "first_core_rank_before": 7,
+      "first_core_rank_after": 7,
+      "rank_change": 0,
+      "before_depth": 188,
+      "after_depth": 188
+    },
+    {
+      "case_id": "scheduling-email-assistant__no-history__v1",
+      "lexical_positive_in_top100": 100,
+      "changed_full_ranking_or_scores": false,
+      "changed_top20_ids": false,
+      "first_core_rank_before": 5,
+      "first_core_rank_after": 5,
+      "rank_change": 0,
+      "before_depth": 196,
+      "after_depth": 196
+    },
+    {
+      "case_id": "spring-boot-jakarta-migration__no-history__v1",
+      "lexical_positive_in_top100": 100,
+      "changed_full_ranking_or_scores": false,
+      "changed_top20_ids": false,
+      "first_core_rank_before": 1,
+      "first_core_rank_after": 1,
+      "rank_change": 0,
+      "before_depth": 173,
+      "after_depth": 173
+    },
+    {
+      "case_id": "travel-planning__no-history__v1",
+      "lexical_positive_in_top100": 100,
+      "changed_full_ranking_or_scores": false,
+      "changed_top20_ids": false,
+      "first_core_rank_before": 5,
+      "first_core_rank_after": 5,
+      "rank_change": 0,
+      "before_depth": 199,
+      "after_depth": 199
+    },
+    {
+      "case_id": "trend-anomaly-causal-inference__no-history__v1",
+      "lexical_positive_in_top100": 100,
+      "changed_full_ranking_or_scores": false,
+      "changed_top20_ids": false,
+      "first_core_rank_before": 1,
+      "first_core_rank_after": 1,
+      "rank_change": 0,
+      "before_depth": 195,
+      "after_depth": 195
+    }
+  ]
+}
