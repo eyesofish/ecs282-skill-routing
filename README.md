@@ -6,12 +6,12 @@ proposal for the research questions.
 
 | Person | Owns |
 |---|---|
-| **A** (this branch, `sijia/dataset`) | Dataset, conversation histories, gold labels, evaluation metrics, analysis |
+| **A** (`sijia/dataset`) | Dataset, conversation histories, gold labels, evaluation metrics, analysis |
 | **B** | BM25, multilingual E5, and hybrid (RRF) retrieval |
 | **C** | Query Only / Fixed Window / Query Rewriting strategies, DeepSeek query rewriter, experiment runner |
 
-This README explains what Person A provides, where it is, and exactly how
-Persons B and C use it.
+This README describes the shared A/B/C project. Person A owns data and scoring,
+Person B owns retrieval, and Person C owns input strategies and the Go runner.
 
 The [Stage 1 runner review](docs/STAGE1_REVIEW.md) traces a Query Only BM25
 case from input validation to scoring and documents which failures stop a batch.
@@ -65,7 +65,7 @@ files. Code written against the no-history files works unchanged.
 
 ```bash
 git fetch origin
-git checkout sijia/dataset
+git checkout main
 python -m pip install -r requirements-dev.txt
 ```
 
@@ -311,3 +311,35 @@ python scripts/integration/check_person_a_handoff.py
 
 This runs every Person A verification, all unit tests, and an evaluator smoke
 run. It needs the locally built skill library from §2.
+
+## 10. Person B retrieval
+
+The `skill_retrieval` Python package provides `bm25`, `e5` and `rrf` over the
+full 79,141-skill library. All three use the E5 tokenizer's 256-token query
+budget, including `query: ` and special tokens. Index text is `name` plus
+`description`; original skill IDs are preserved. RRF uses positive BM25
+matches only, and keeps E5 zero/negative cosine candidates eligible by rank.
+
+| Need | Document |
+|---|---|
+| Directory ownership and reading order | [Project guide](docs/PROJECT_GUIDE.md) |
+| Install, prepare resources, build/reuse cache, retrieve and benchmark | [Retrieval usage](docs/retrieval-usage.md) |
+| Python entry and current A/C integration status | [B handoff](docs/B_HANDOFF.md) |
+| Fields, token budgets, sorting and cache identity | [Retrieval contract](docs/skill-retrieval.md) |
+| Original full-pool dev Query Only metrics and latency | [Full results](docs/person-b-full-results.md) |
+| RRF zero-score fix and Elasticsearch controlled comparison | [Issue #6](docs/issue6-rrf-comparison.md), [issue #7](docs/issue7-elasticsearch-comparison.md) |
+| Independent B review of C's PR #13 and #14 | [Review record](docs/reviews/person-b-pr13-pr14-review.md) |
+| Go E5/RRF, PR #16/#19 and startup diagnostics fix | [Dense/cohort review](docs/reviews/person-b-pr16-pr19-review.md) |
+
+The complete 79,141 × 768 E5 cache was built, checked and reused in a fresh
+process. Models, dependencies, candidate data and vector caches must be
+prepared locally; they are not included in Git. Historical 15-dev metrics
+are **Query Only development results**, not formal history/test experiments.
+The 105-case C review uses provisional histories and is also development-only.
+
+With local assets already prepared:
+
+```sh
+.venv/bin/python -B -m scripts.project_python -m examples.person_b_search \
+  --method rrf --query 'Calculate mass from a mesh and material density'
+```

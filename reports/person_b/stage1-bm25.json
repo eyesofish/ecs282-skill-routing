@@ -1,0 +1,21 @@
+{
+  "a_commit": "5b8d18727e4a0f7bd909c9c8f086f26305a8467b",
+  "pool_size": 79141,
+  "elapsed_s": 17.748069917000002,
+  "complete": true,
+  "counts": {
+    "expected": 5,
+    "predictions_received": 5,
+    "success": 5,
+    "error": 0,
+    "missing": 0,
+    "invalid": 0,
+    "unexpected": 0
+  },
+  "aggregate": {
+    "Hit@1": 0.6,
+    "Hit@5": 0.6,
+    "MRR@20": 0.6515151515151516,
+    "NDCG@10": 0.552232026402692
+  }
+}

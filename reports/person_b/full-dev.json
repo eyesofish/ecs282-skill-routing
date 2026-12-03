@@ -1,0 +1,188 @@
+{
+  "a_commit": "5b8d18727e4a0f7bd909c9c8f086f26305a8467b",
+  "c_commit": "704d04ed0f77dc4b41d58877b69ea8faff47706c",
+  "dataset": {
+    "repo_id": "pipizhao/SkillRouter-Eval-Core",
+    "revision": "20a03920e7f08d76b67af367350d25ef4468198e",
+    "source_url": "https://huggingface.co/datasets/pipizhao/SkillRouter-Eval-Core/tree/20a03920e7f08d76b67af367350d25ef4468198e"
+  },
+  "candidate_sha256": "c687c3af83bd44c6923c7deb3cee9c0d6534181cd5fee39b4059364bee655357",
+  "pool_size": 79141,
+  "cache_load_without_passage_encoding": true,
+  "build_reused_without_passage_encoding": true,
+  "environment": {
+    "python": "3.9.6",
+    "platform": "macOS-26.5.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "processor": "arm",
+    "cpu_count": 10,
+    "packages": {
+      "numpy": "2.0.2",
+      "torch": "2.8.0",
+      "transformers": "4.57.6"
+    },
+    "thread_environment": {
+      "OMP_NUM_THREADS": "2",
+      "MKL_NUM_THREADS": "2",
+      "OPENBLAS_NUM_THREADS": null
+    }
+  },
+  "torch_threads": 6,
+  "encoder": {
+    "model": "intfloat/multilingual-e5-base",
+    "revision": "d128750597153bb5987e10b1c3493a34e5a4502a",
+    "model_files": "6de9a230f5007ad1e24813bc05f675ac24ee835121c67ab43ac3a82d08882a5e",
+    "pooling": "attention-masked-mean",
+    "normalize": true,
+    "dtype": "float32-le",
+    "passage_budget": 512,
+    "query_budget": 256,
+    "prefixes": [
+      "query: ",
+      "passage: "
+    ],
+    "truncation_side": "right",
+    "batch_size": 32,
+    "device": "cpu",
+    "torch": "2.8.0",
+    "transformers": "4.57.6",
+    "text_spec": {
+      "fields": [
+        "name",
+        "description"
+      ],
+      "separator": "\n",
+      "body_indexed": false,
+      "bm25_document_truncation": null,
+      "e5_document_tokens": 512
+    },
+    "torch_num_threads": 6
+  },
+  "initialization_timings_s": {
+    "dataset_load_s": 1.896442,
+    "tokenizer_load_s": 1.4862087910000001,
+    "model_load_and_hash_s": 0.5290897499999998,
+    "bm25_index_s": 1.1504268340000001,
+    "build_command_reuse_validation_s": 2.4395937079999994,
+    "cache_validation_and_load_s": 2.4118116670000003
+  },
+  "methods": {
+    "bm25": {
+      "complete": true,
+      "counts": {
+        "expected": 15,
+        "predictions_received": 15,
+        "success": 15,
+        "error": 0,
+        "missing": 0,
+        "invalid": 0,
+        "unexpected": 0
+      },
+      "aggregate": {
+        "Hit@1": 0.4,
+        "Hit@5": 0.5333333333333333,
+        "MRR@20": 0.48383838383838385,
+        "NDCG@10": 0.3305210857754347
+      },
+      "benchmark": {
+        "sample_count": 75,
+        "unique_input_count": 15,
+        "query_count": 15,
+        "repeats": 5,
+        "warmup_calls": 30,
+        "top_k": 20,
+        "p50_ms": 70.5115410000019,
+        "p95_ms": 86.69280799999939,
+        "percentile_method": "linear",
+        "query_lengths": {
+          "unit": "E5 tokens including query prefix and special tokens",
+          "min": 107,
+          "max": 1548,
+          "p50": 245.0,
+          "truncation_count": 7,
+          "truncation_rate": 0.4666666666666667
+        },
+        "scope": "prepare final query, score all candidates, rank and construct results"
+      }
+    },
+    "e5": {
+      "complete": true,
+      "counts": {
+        "expected": 15,
+        "predictions_received": 15,
+        "success": 15,
+        "error": 0,
+        "missing": 0,
+        "invalid": 0,
+        "unexpected": 0
+      },
+      "aggregate": {
+        "Hit@1": 0.26666666666666666,
+        "Hit@5": 0.4,
+        "MRR@20": 0.31111111111111106,
+        "NDCG@10": 0.19524413850470068
+      },
+      "benchmark": {
+        "sample_count": 75,
+        "unique_input_count": 15,
+        "query_count": 15,
+        "repeats": 5,
+        "warmup_calls": 30,
+        "top_k": 20,
+        "p50_ms": 59.73929199999972,
+        "p95_ms": 62.38747489999952,
+        "percentile_method": "linear",
+        "query_lengths": {
+          "unit": "E5 tokens including query prefix and special tokens",
+          "min": 107,
+          "max": 1548,
+          "p50": 245.0,
+          "truncation_count": 7,
+          "truncation_rate": 0.4666666666666667
+        },
+        "scope": "prepare final query, score all candidates, rank and construct results; includes E5 query encoding and synchronous CPU output"
+      }
+    },
+    "rrf": {
+      "complete": true,
+      "counts": {
+        "expected": 15,
+        "predictions_received": 15,
+        "success": 15,
+        "error": 0,
+        "missing": 0,
+        "invalid": 0,
+        "unexpected": 0
+      },
+      "aggregate": {
+        "Hit@1": 0.4666666666666667,
+        "Hit@5": 0.6,
+        "MRR@20": 0.5123809523809524,
+        "NDCG@10": 0.36173353673129033
+      },
+      "benchmark": {
+        "sample_count": 75,
+        "unique_input_count": 15,
+        "query_count": 15,
+        "repeats": 5,
+        "warmup_calls": 30,
+        "top_k": 20,
+        "p50_ms": 140.335333000003,
+        "p95_ms": 157.07591680000377,
+        "percentile_method": "linear",
+        "query_lengths": {
+          "unit": "E5 tokens including query prefix and special tokens",
+          "min": 107,
+          "max": 1548,
+          "p50": 245.0,
+          "truncation_count": 7,
+          "truncation_rate": 0.4666666666666667
+        },
+        "scope": "prepare final query, score all candidates, rank and construct results; includes E5 query encoding and synchronous CPU output; includes BM25 top100 + E5 top100 + RRF fusion"
+      }
+    }
+  },
+  "strategy": "query_only",
+  "split": "dev",
+  "go_call_verified": false
+}

@@ -1,0 +1,31 @@
+{
+  "checked_on": "2026-11-20",
+  "tests_passed": 38,
+  "model_free_tests": 31,
+  "real_e5_tests": 7,
+  "skipped": 0,
+  "issue6_new_regressions_failed_on_baseline": 3,
+  "issue6_new_regressions_pass_on_fix": true,
+  "recorded_baseline_top20_verified": {
+    "bm25": {
+      "cases": 15,
+      "all_top20_identical_to_recorded_baseline": true
+    },
+    "e5": {
+      "cases": 15,
+      "all_top20_identical_to_recorded_baseline": true
+    },
+    "rrf": {
+      "cases": 15,
+      "all_top20_identical_to_recorded_baseline": true
+    }
+  },
+  "es_restart_verification": {
+    "all_15_top100_rankings_and_scores_identical": true,
+    "sha256": "a6e0acf3e8e276b392109ea3dacb9698cd57a9554a2a87c03dc00a8ebabdce95",
+    "index_count": 79141
+  },
+  "managed_es_stopped_and_port_closed_verified": true,
+  "project_total_logical_bytes": 4223180610,
+  "scope": "15 dev Query Only, full 79141 Hard candidates; no test tuning or paid APIs"
+}

@@ -1,0 +1,161 @@
+{
+  "date_pacific": "2026-11-24",
+  "scope": "Historical scorer selection and C PR16 startup diagnostics; no formal held-out experiment or latency rerun",
+  "scoring": {
+    "a_commit": "5b8d18727e4a0f7bd909c9c8f086f26305a8467b",
+    "scorer_module": "src/evaluation/evaluate_predictions.py",
+    "scorer_source_bytes_match_git": true,
+    "scorer_cwd": ".cache/teammates/a",
+    "conflicting_current_scorer": {
+      "returncode": 1,
+      "counts": {
+        "expected": 5,
+        "predictions_received": 5,
+        "success": 0,
+        "error": 0,
+        "missing": 0,
+        "invalid": 5,
+        "unexpected": 0
+      }
+    },
+    "selected_historical_scorer": {
+      "complete": true,
+      "counts": {
+        "expected": 5,
+        "predictions_received": 5,
+        "success": 5,
+        "error": 0,
+        "missing": 0,
+        "invalid": 0,
+        "unexpected": 0
+      },
+      "aggregate": {
+        "Hit@1": 1.0,
+        "Hit@5": 1.0,
+        "MRR@20": 1.0,
+        "NDCG@10": 1.0
+      }
+    },
+    "full_pool_stage1_rerun": {
+      "pool_size": 79141,
+      "complete": true,
+      "counts": {
+        "expected": 5,
+        "predictions_received": 5,
+        "success": 5,
+        "error": 0,
+        "missing": 0,
+        "invalid": 0,
+        "unexpected": 0
+      },
+      "aggregate": {
+        "Hit@1": 0.6,
+        "Hit@5": 0.6,
+        "MRR@20": 0.6515151515151516,
+        "NDCG@10": 0.552232026402692
+      }
+    },
+    "dev_saved_predictions_rescored": {
+      "bm25": {
+        "complete": true,
+        "counts": {
+          "expected": 15,
+          "predictions_received": 15,
+          "success": 15,
+          "error": 0,
+          "missing": 0,
+          "invalid": 0,
+          "unexpected": 0
+        },
+        "aggregate": {
+          "Hit@1": 0.4,
+          "Hit@5": 0.5333333333333333,
+          "MRR@20": 0.48383838383838385,
+          "NDCG@10": 0.3305210857754347
+        }
+      },
+      "e5": {
+        "complete": true,
+        "counts": {
+          "expected": 15,
+          "predictions_received": 15,
+          "success": 15,
+          "error": 0,
+          "missing": 0,
+          "invalid": 0,
+          "unexpected": 0
+        },
+        "aggregate": {
+          "Hit@1": 0.26666666666666666,
+          "Hit@5": 0.4,
+          "MRR@20": 0.31111111111111106,
+          "NDCG@10": 0.19524413850470068
+        }
+      },
+      "rrf": {
+        "complete": true,
+        "counts": {
+          "expected": 15,
+          "predictions_received": 15,
+          "success": 15,
+          "error": 0,
+          "missing": 0,
+          "invalid": 0,
+          "unexpected": 0
+        },
+        "aggregate": {
+          "Hit@1": 0.4666666666666667,
+          "Hit@5": 0.6,
+          "MRR@20": 0.5123809523809524,
+          "NDCG@10": 0.36173353673129033
+        }
+      }
+    },
+    "dev_aggregate_and_per_case_unchanged": true,
+    "new_latency_measurement": false
+  },
+  "pr16": {
+    "c_commit": "cc8bfa008ba689abe1e2d10bf99c07df8ef56bf1",
+    "negative_cases": {
+      "identity": {
+        "method": "rrf",
+        "returncode": 1,
+        "root_cause": "cache identity mismatch; explicitly rebuild",
+        "root_cause_preserved": true,
+        "completed_run_config_published": false
+      },
+      "matrix": {
+        "method": "e5",
+        "returncode": 1,
+        "root_cause": "cache matrix is incomplete or corrupt; explicitly rebuild",
+        "root_cause_preserved": true,
+        "completed_run_config_published": false
+      }
+    },
+    "normal_cache_unchanged": true,
+    "normal_cache_manifest_sha256": "4220eaecf4c93d71bc23c2cc6d0f0a25c7c6cc4d63f7d7d090cd7c801df87349"
+  },
+  "tests": {
+    "b_python311": {
+      "discovered": 192,
+      "passed": 185,
+      "skipped_real_e5": 7
+    },
+    "b_python39": {
+      "passed": 9,
+      "real_e5": 7,
+      "scoring_regressions": 2,
+      "skipped": 0
+    },
+    "pr16_python": {
+      "passed": 170,
+      "skipped": 0
+    },
+    "pr16_go": "passed",
+    "pr16_vet": "passed"
+  },
+  "candidate_count": 79141,
+  "candidate_sha256": "c687c3af83bd44c6923c7deb3cee9c0d6534181cd5fee39b4059364bee655357",
+  "model_revision": "d128750597153bb5987e10b1c3493a34e5a4502a",
+  "new_paid_api_calls": 0
+}
