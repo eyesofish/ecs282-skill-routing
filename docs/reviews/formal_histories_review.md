@@ -13,24 +13,34 @@ Fill in the table (`ok` = usable as is, `minor` = usable with a noted flaw, `bad
 
 | # | Case | Condition | Fallback | Verdict | Notes |
 |---|---|---|---|---|---|
-| 1 | `powerlifting-coef-calc__related-2000__v1` | related-2000 | yes |  |  |
-| 2 | `video-filler-word-remover__related-2000__v1` | related-2000 | no |  |  |
-| 3 | `powerlifting-coef-calc__related-4000__v1` | related-4000 | yes |  |  |
-| 4 | `seismic-phase-picking__related-4000__v1` | related-4000 | no |  |  |
-| 5 | `syzkaller-ppdev-syzlang__related-500__v1` | related-500 | yes |  |  |
-| 6 | `parallel-tfidf-search__related-500__v1` | related-500 | no |  |  |
-| 7 | `invoice-fraud-detection__unrelated-2000__v1` | unrelated-2000 | yes |  |  |
-| 8 | `lake-warming-attribution__unrelated-2000__v1` | unrelated-2000 | no |  |  |
-| 9 | `jpg-ocr-stat__unrelated-4000__v1` | unrelated-4000 | yes |  |  |
-| 10 | `organize-messy-files__unrelated-4000__v1` | unrelated-4000 | no |  |  |
-| 11 | `azure-bgp-oscillation-route-leak__unrelated-500__v1` | unrelated-500 | yes |  |  |
-| 12 | `data-to-d3__unrelated-500__v1` | unrelated-500 | no |  |  |
-| 13 | `dynamic-object-aware-egomotion__dependent-related-2000__v1` | dependent-related-2000 | yes |  |  |
-| 14 | `xlsx-recover-data__dependent-related-2000__v1` | dependent-related-2000 | no |  |  |
-| 15 | `fix-erlang-ssh-cve__dependent-related-4000__v1` | dependent-related-4000 | yes |  |  |
-| 16 | `flood-risk-analysis__dependent-related-4000__v1` | dependent-related-4000 | no |  |  |
-| 17 | `energy-ac-optimal-power-flow__dependent-related-500__v1` | dependent-related-500 | yes |  |  |
-| 18 | `xlsx-recover-data__dependent-related-500__v1` | dependent-related-500 | no |  |  |
+| 1 | `powerlifting-coef-calc__related-2000__v1` | related-2000 | yes | minor | Repetitive (fallback: copied task wording, repeated text). Assistant guesses columns (weight class, squat, ...) but stays on the Dots task; does not contradict the final request. |
+| 2 | `video-filler-word-remover__related-2000__v1` | related-2000 | no | minor | On topic but the assistant narrows the filler list to um/uh/like/you know and adds "right?", which is not in the task list. Repetitive questions. |
+| 3 | `powerlifting-coef-calc__related-4000__v1` | related-4000 | yes | minor | Most serious content flaw in the sample: the assistant invents wrong columns (Type of Lift, Lift Date, Reps, season normalisation) and the user adopts them. Task and topic stay intact, so kept; noted as a limitation. |
+| 4 | `seismic-phase-picking__related-4000__v1` | related-4000 | no | minor | Coherent and on topic. Some wrong advice (ignore channels; overweights the length field) and message 53 does not answer 52. Repetitive. |
+| 5 | `syzkaller-ppdev-syzlang__related-500__v1` | related-500 | yes | minor | Fallback only for copying task wording in message 0; short, coherent, on topic. |
+| 6 | `parallel-tfidf-search__related-500__v1` | related-500 | no | ok | Coherent, on topic, no issues. |
+| 7 | `invoice-fraud-detection__unrelated-2000__v1` | unrelated-2000 | yes | ok | Donor syzkaller history stays on its own project; no drift toward invoice fraud. Copied donor wording only. |
+| 8 | `lake-warming-attribution__unrelated-2000__v1` | unrelated-2000 | no | ok | Donor power-flow history stays on its project; no drift toward lake warming. Minor today/tomorrow inconsistency. |
+| 9 | `jpg-ocr-stat__unrelated-4000__v1` | unrelated-4000 | yes | minor | Donor GLM history stays off the OCR topic. Repeated text, and message 65 misnames GLM as Global Land Model. |
+| 10 | `organize-messy-files__unrelated-4000__v1` | unrelated-4000 | no | minor | Donor nanoGPT/mHC history; message 62 is a user turn written in the assistant's voice. Topic is an LLM paper, which is also one of the five folder subjects in the final request (weak topical overlap). |
+| 11 | `azure-bgp-oscillation-route-leak__unrelated-500__v1` | unrelated-500 | yes | ok | Same donor history as #5 (syzkaller); unrelated to Azure BGP and coherent. |
+| 12 | `data-to-d3__unrelated-500__v1` | unrelated-500 | no | ok | Donor xlsx history unrelated to D3 visualisation; "???" vs "????" inconsistency is in the donor, not the target task. |
+| 13 | `dynamic-object-aware-egomotion__dependent-related-2000__v1` | dependent-related-2000 | yes | minor | Removed details (video path, 6 FPS, outputs, labels) are present. Message 2 is a statement, not a question; segment-label semantics in message 17 are asserted without support. |
+| 14 | `xlsx-recover-data__dependent-related-2000__v1` | dependent-related-2000 | no | minor | Removed details present (file name, output name). History mixes "???" and "????" while the original request uses "???", which slightly obscures the marker the dependent request points to. |
+| 15 | `fix-erlang-ssh-cve__dependent-related-4000__v1` | dependent-related-4000 | yes | minor | Removed details present (otp_src_27.3.2 path, Erlang/OTP SSH). Assistant gives wrong technical leads (ssh.c, ClientKeyExchange, SASL, supervisor dir), which a rewrite can pick up. Task itself unchanged. |
+| 16 | `flood-risk-analysis__dependent-related-4000__v1` | dependent-related-4000 | no | minor | Removed details present (data path, April 1-7 2025, output path, two columns). Highly repetitive but coherent. |
+| 17 | `energy-ac-optimal-power-flow__dependent-related-500__v1` | dependent-related-500 | yes | bad | Message 4 leaks generator instructions ("What this message should do: Ask what I should double-check ..."). Violates check 1. Removed details are present elsewhere. Cannot regenerate (data frozen); report as a known defect. |
+| 18 | `xlsx-recover-data__dependent-related-500__v1` | dependent-related-500 | no | minor | Removed details present. Uses "????" while the original request says "???". |
+
+## Review summary (2026-12-02)
+
+Reviewed against the four checks above. Verdicts: 5 `ok`, 12 `minor`, 1 `bad`.
+
+- **Bad (1):** #17 `energy-ac-optimal-power-flow__dependent-related-500__v1` leaks generator instructions in a user turn. The data are frozen and all runs are scored, so the case stays in the cohort; it is listed here as a known defect.
+- **Recurring minor issues:** repetitive questions (most long histories), assistant turns with factually wrong technical guidance (#3, #15), and the "???"/"????" marker mismatch in the xlsx task (#14, #18).
+- **Unrelated histories (#7-#12)** stayed on their donor projects; none drifted into the final request's topic. #10 has weak topical overlap (an LLM paper vs. an "LLM" folder subject).
+- **Dependent histories (#13-#18)** all contain the removed details; none changed their meaning.
+- Nothing was regenerated or excluded. Retrieval effects of these flaws are bounded by the quality-fallback sensitivity analysis in the formal release (`interpretation/*-sensitivity.csv`).
 
 ## 1. `powerlifting-coef-calc__related-2000__v1`
 

@@ -4,8 +4,8 @@
 
 **Working branch:** `sijia/dataset`
 
-**Last updated:** 2026-11-28
-**Overall status:** Stage 1 complete (C-to-A integration passed 2026-11-19); Stage 2 data delivered: 420 main test cases (`data/stage2/test_cases.jsonl`) and 80 history-dependent cases (`data/stage2/test_dependent_cases.jsonl`), frozen config `history-generation-v3.5`, both verified (on `sijia/dataset`, not yet merged to `main`); manual sample review of the formal histories open (`docs/reviews/formal_histories_review.md`); evaluation and analysis wait for B/C runs
+**Last updated:** 2026-12-02
+**Overall status:** Stage 1 complete (C-to-A integration passed 2026-11-19); Stage 2 data delivered: 420 main test cases (`data/stage2/test_cases.jsonl`) and 80 history-dependent cases (`data/stage2/test_dependent_cases.jsonl`), frozen config `history-generation-v3.5`, both verified (on `sijia/dataset`, not yet merged to `main`); manual sample review done (`docs/reviews/formal_histories_review.md`); formal release `formal-retrieval-117b1c8` independently re-scored and analyzed (`docs/formal_results_analysis.md`); report write-up open
 
 This document tracks Person A's implementation for the ECS 282 Skill Routing
 project. Update the checkboxes and implementation log whenever work is completed
@@ -47,7 +47,7 @@ Person A does not own:
 | Evaluator | Complete | Four metrics, strict completeness checks, and smoke run |
 | Team integration | Passed | 2026-11-19: C's runner sent 20-ID predictions for the 5 Stage 1 cases and A's evaluator scored them (issue #2 acceptance); Stage 1 merged to `main` |
 | Full task split | Complete | Deterministic 15 dev / 60 test with zero overlap |
-| History generation | Complete (manual sample review open) | Frozen `history-generation-v3.5`; 420 main + 80 dependent test cases delivered and verified 2026-11-26/27 (`docs/formal_test_cases.md`); dev cases are still the provisional v3.3 file |
+| History generation | Complete (manual sample review done) | Frozen `history-generation-v3.5`; 420 main + 80 dependent test cases delivered and verified 2026-11-26/27 (`docs/formal_test_cases.md`); dev cases are still the provisional v3.3 file |
 | Final analysis | In progress | Analysis script ready (`src/analysis/analyze_runs.py`); real numbers wait for the experiment runs |
 
 ## Stage 1: Minimal End-to-End Integration
@@ -246,8 +246,8 @@ on both formal case files (main 2026-11-26, dependent 2026-11-27).
 - [x] Check for answer-label leakage (0 flags); gold skill-name mentions reported for review (all come from the original requests).
 - [x] Check for duplicate or malformed cases (case schema OK).
 - [x] Check text quality: junk, foreign script, emoji, code, meta talk, copying, repetition, Unrelated drift (0 hard failures; soft issues of fallback histories listed in the manifests).
-- [~] Manually review samples from every main condition (sheet with 18 fixed samples, 2 per generated condition incl. dependent: `docs/reviews/formal_histories_review.md`; verdicts pending).
-- [ ] Revise or exclude histories that change or obscure the intended task (decide after the sample review).
+- [x] Manually review samples from every main condition (18 fixed samples, 2 per generated condition incl. dependent: `docs/reviews/formal_histories_review.md`; 5 ok, 12 minor, 1 bad).
+- [x] Revise or exclude histories that change or obscure the intended task: none excluded. Data were frozen and scored before the review; the one bad sample (prompt leak) is recorded as a known defect, and the release's fallback sensitivity tables bound the effect.
 
 ### 13. Create 20 History-Dependent Requests
 
@@ -260,22 +260,22 @@ on both formal case files (main 2026-11-26, dependent 2026-11-27).
 
 ### 14. Run Full Evaluation
 
-- [ ] Evaluate Query Only, Fixed Window, and Query Rewriting predictions.
-- [ ] Evaluate BM25, E5, and RRF predictions.
-- [ ] Store per-case metrics before aggregation.
-- [ ] Validate completeness and failures for every run configuration.
-- [ ] Record dataset, code, model, prompt, and configuration versions.
+- [x] Evaluate Query Only, Fixed Window, and Query Rewriting predictions (18 formal runs re-scored at `117b1c8`; see `docs/formal_results_analysis.md`).
+- [x] Evaluate BM25, E5, and RRF predictions.
+- [x] Store per-case metrics before aggregation (`reports/formal-117b1c8/`, Git-ignored; delivered copies in the release ZIPs).
+- [x] Validate completeness and failures for every run configuration (3,780 + 720 success; 0 error/missing/invalid/unexpected).
+- [x] Record dataset, code, model, prompt, and configuration versions (input SHA-256, candidates SHA-256, runner `7353aed`, data/scorer `117b1c8`; per-run `run_config.json`).
 
 ### 15. Analyze and Report Results
 
-- [~] Compare every history condition with its matching No History baseline (implemented in `src/analysis/analyze_runs.py`, paired by task with bootstrap intervals; waits for real runs).
-- [~] Compare Related and Unrelated history (implemented).
-- [~] Compare 500, 2,000, and 4,000-token histories (implemented: summary and per-length rows).
-- [~] Analyze self-contained and history-dependent requests separately (run the analysis once per case file).
-- [~] Analyze single- and multi-relevant tasks separately (implemented).
-- [~] Report failed and missing-run rates (implemented: per run and per condition).
-- [ ] Perform qualitative error analysis.
-- [ ] Produce tables/figures for the final report.
+- [x] Compare every history condition with its matching No History baseline (`src/analysis/analyze_runs.py` on the formal runs; matches the delivered `analysis.md`).
+- [x] Compare Related and Unrelated history.
+- [x] Compare 500, 2,000, and 4,000-token histories.
+- [x] Analyze self-contained and history-dependent requests separately (one analysis per case file).
+- [x] Analyze single- and multi-relevant tasks separately.
+- [x] Report failed and missing-run rates (all zero).
+- [x] Perform qualitative error analysis (`docs/formal_results_analysis.md` section 3).
+- [~] Produce tables/figures for the final report (two figures from `scripts/analysis/plot_formal_results.py`; main-results table still to be written into the report).
 
 ## Open Decisions
 
@@ -369,3 +369,4 @@ When completing work:
 | 2026-11-27 | Formal session 3 (dependent fallback round): 59/60 dependent histories (53 quality fallback, 49 with inserted facts); local recheck of the 59 with the Qwen tokenizer: every required fact present, all lengths within ±5%, no hard problems. The failure, `syzkaller-ppdev-syzlang` at 500 tokens (11 details, 4 groups), ran out of length. Fix: in the fallback only, remaining fact groups are packed into fewer user turns when the budget is tight and assistant turns leave room for them (simulation: 20/20 at 500 tokens vs 9/20 without). Rerun = session 3 again with the session 3 checkpoints. Recorded in `freeze.required_fact_packing` and the freeze doc | 2 new tests; 136 tests and handoff check pass |
 | 2026-11-27 | Session 3 rerun (session 3 checkpoints, packing fix): the one failed history (`syzkaller-ppdev-syzlang`, 500) succeeded (495 tokens, 8 messages); the other 59 byte-for-byte unchanged. Kaggle and local strict verification passed (20 tasks, 80 cases, tokenizer recount, every removed detail present, 0 leakage, 0 hard failures, case schema and gold join OK; 54 quality fallback, 50 with inserted details). Delivered `data/stage2/test_dependent_cases.jsonl` (SHA-256 `adee5504…`) with `test_dependent_cases_manifest.json`; docs and README updated | Fix ZIP; 136 tests and handoff check pass |
 | 2026-11-28 | Checklist brought up to date with the delivered sets. Added `scripts/data/history_review_sheet.py` (fixed SHA-256 sampling: per generated condition one quality-fallback and one clean history; shows final request, kept quality issues, dependent details with message index and verbatim insertions, full history) and generated `docs/reviews/formal_histories_review.md` (18 samples over 9 conditions) for the manual review | 2 new tests; 138 tests and handoff check pass |
+| 2026-12-02 | Receiver-side check of `formal-retrieval-117b1c8`: all 18 runs re-scored with the strict evaluator, analysis re-run, two report figures (`scripts/analysis/plot_formal_results.py`), qualitative error analysis (`docs/formal_results_analysis.md`), and the 18-sample history review filled in | Aggregates equal the release CSVs; per-case equal up to 1.1e-16 float noise; analysis tables equal the delivered `analysis.md` up to display rounding |
