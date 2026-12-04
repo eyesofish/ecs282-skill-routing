@@ -1,5 +1,5 @@
 % This must be in the first 5 lines to tell arXiv to use pdfLaTeX, which is strongly recommended.
-\pdfoutput=1
+\ifdefined\XeTeXversion\else\pdfoutput=1\fi
 % In particular, the hyperref package requires pdfLaTeX in order to break URLs across lines.
 
 \documentclass[11pt]{article}
@@ -59,6 +59,8 @@ rewrite recovers most of what the request left out, by $+0.519$ MRR@20 for BM25
 ($[+0.351, +0.686]$). Reading the stored queries shows one mechanism behind the
 first result: with history, the rewriter copies output requirements from the
 conversation and drops the tool-level terms that match skill descriptions.
+Code and frozen experiment outputs are available at
+\url{https://github.com/eyesofish/ecs282-skill-routing}.
 \end{abstract}
 
 % =====================================================================
